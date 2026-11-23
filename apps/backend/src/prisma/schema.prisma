@@ -13,8 +13,11 @@ model User {
   passwordHash String      @map("password_hash")
   activo       Boolean     @default(true)
   patient      Patient?
+  doctor       Doctor?
   userRoles    UserRole[]
   vitalSigns   VitalSign[]  @relation("VitalSignRegistradoPor")
+  scheduledAppointments Appointment[]
+  followUpMessages FollowUpMessage[]
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
 
@@ -51,10 +54,38 @@ model Patient {
   activo          Boolean     @default(true)
   user            User        @relation(fields: [userId], references: [id])
   vitalSigns      VitalSign[]
+  appointments    Appointment[]
+  conditions      PatientCondition[]
   createdAt       DateTime    @default(now()) @map("created_at")
   updatedAt       DateTime    @updatedAt @map("updated_at")
 
   @@map("patients")
+}
+
+model Specialty {
+  id      String   @id @default(uuid())
+  nombre  String   @unique
+  doctors Doctor[]
+
+  @@map("specialties")
+}
+
+model Doctor {
+  id                  String    @id @default(uuid())
+  userId              String    @unique @map("user_id")
+  nombres             String
+  apellidos           String
+  registroProfesional String    @unique @map("registro_profesional")
+  specialtyId         String    @map("specialty_id")
+  activo              Boolean   @default(true)
+  user                User      @relation(fields: [userId], references: [id])
+  specialty           Specialty @relation(fields: [specialtyId], references: [id])
+  appointments        Appointment[]
+  alertReceipts       DoctorAlertReceipt[]
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@map("doctors")
 }
 
 model VitalSignType {
@@ -63,8 +94,121 @@ model VitalSignType {
   unidadBase  String      @map("unidad_base")
   descripcion String?
   vitalSigns  VitalSign[]
+  alertRules  AlertRule[]
 
   @@map("vital_sign_types")
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+model Appointment {
+  id          String            @id @default(uuid())
+  patientId   String            @map("patient_id")
+  doctorId    String            @map("doctor_id")
+  createdById String            @map("created_by_id")
+  startsAt    DateTime          @db.Timestamptz(3) @map("starts_at")
+  startedAt   DateTime?         @db.Timestamptz(3) @map("started_at")
+  status      AppointmentStatus @default(SCHEDULED)
+  reason      String
+  completedAt DateTime?         @db.Timestamptz(3) @map("completed_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  patient     Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor      Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  createdBy   User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  clinicalNote ClinicalNote?
+  followUp     FollowUpThread?
+
+  // El CHECK y los índices únicos parciales de turnos están en la migración SQL.
+  @@index([patientId, startsAt])
+  @@index([doctorId, startsAt])
+  @@index([startsAt])
+  @@map("appointments")
+}
+
+model Disease {
+  id         String             @id @default(uuid())
+  code       String             @unique
+  name       String
+  conditions PatientCondition[]
+  notes      ClinicalNoteDisease[]
+  alertRules AlertRule[]
+
+  @@map("diseases")
+}
+
+model PatientCondition {
+  patientId String   @map("patient_id")
+  diseaseId String   @map("disease_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  disease   Disease  @relation(fields: [diseaseId], references: [id], onDelete: Restrict)
+
+  @@id([patientId, diseaseId])
+  @@map("patient_conditions")
+}
+
+model ClinicalNote {
+  id            String                @id @default(uuid())
+  appointmentId String               @unique @map("appointment_id")
+  summary        String
+  diagnosis      String?
+  plan           String
+  appointment    Appointment          @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  diseases       ClinicalNoteDisease[]
+  treatments     Treatment[]
+
+  @@map("clinical_notes")
+}
+
+model ClinicalNoteDisease {
+  noteId    String       @map("note_id")
+  diseaseId String       @map("disease_id")
+  note      ClinicalNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  disease   Disease      @relation(fields: [diseaseId], references: [id], onDelete: Restrict)
+
+  @@id([noteId, diseaseId])
+  @@map("clinical_note_diseases")
+}
+
+model Treatment {
+  id           String       @id @default(uuid())
+  noteId       String       @map("note_id")
+  medication   String
+  instructions String
+  note         ClinicalNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
+
+  @@index([noteId])
+  @@map("treatments")
+}
+
+model FollowUpThread {
+  id            String            @id @default(uuid())
+  appointmentId String           @unique @map("appointment_id")
+  expiresAt     DateTime          @db.Timestamptz(3) @map("expires_at")
+  lastMessageAt DateTime?         @db.Timestamptz(3) @map("last_message_at")
+  appointment   Appointment       @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  messages      FollowUpMessage[]
+
+  @@map("follow_up_threads")
+}
+
+model FollowUpMessage {
+  id        String         @id @default(uuid())
+  threadId  String         @map("thread_id")
+  senderId  String         @map("sender_id")
+  text      String
+  createdAt DateTime       @default(now()) @db.Timestamptz(3) @map("created_at")
+  readAt    DateTime?      @db.Timestamptz(3) @map("read_at")
+  thread    FollowUpThread @relation(fields: [threadId], references: [id], onDelete: Restrict)
+  sender    User           @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([threadId, createdAt])
+  @@map("follow_up_messages")
 }
 
 model VitalSign {
@@ -78,7 +222,58 @@ model VitalSign {
   patient         Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
   vitalSignType   VitalSignType  @relation(fields: [vitalSignTypeId], references: [id])
   registradoBy    User           @relation("VitalSignRegistradoPor", fields: [registradoPor], references: [id])
+  notifications   Notification[]
 
   @@index([patientId, fechaRegistro])
   @@map("vital_signs")
+}
+
+enum AlertOperator {
+  ABOVE
+  BELOW
+}
+
+model AlertRule {
+  id              String        @id @default(uuid())
+  diseaseId       String        @map("disease_id")
+  vitalSignTypeId String        @map("vital_sign_type_id")
+  operator        AlertOperator
+  threshold       Decimal       @db.Decimal(10, 2)
+  active          Boolean       @default(true)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  disease         Disease       @relation(fields: [diseaseId], references: [id], onDelete: Restrict)
+  vitalSignType   VitalSignType @relation(fields: [vitalSignTypeId], references: [id], onDelete: Restrict)
+  notifications   Notification[]
+
+  @@unique([diseaseId, vitalSignTypeId, operator])
+  @@map("alert_rules")
+}
+
+model Notification {
+  id          String    @id @default(uuid())
+  readingId   String    @map("reading_id")
+  ruleId      String    @map("rule_id")
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  readAt      DateTime? @map("read_at")
+  reading     VitalSign @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  rule        AlertRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  doctorReceipts DoctorAlertReceipt[]
+
+  @@unique([readingId, ruleId])
+  @@index([ruleId])
+  @@map("notifications")
+}
+
+model DoctorAlertReceipt {
+  notificationId String @map("notification_id")
+  doctorId String @map("doctor_id")
+  readAt DateTime @db.Timestamptz(3) @map("read_at")
+  notificationCreatedAt DateTime @db.Timestamptz(3) @map("notification_created_at")
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@id([notificationId, doctorId])
+  @@index([doctorId])
+  @@map("doctor_alert_receipts")
 }

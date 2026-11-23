@@ -8,12 +8,16 @@ Plataforma de seguimiento y monitoreo de pacientes para una IPS piloto.
 - Contraseñas protegidas con hash bcrypt.
 - Perfil del paciente vinculado a su cuenta mediante userId.
 - Dashboard del paciente, formulario de monitoreo diario e historial de mediciones con gráficas.
-- Registro y corrección de las seis mediciones del día, con fecha del día calculada en America/Bogota.
+- Altas manuales de pacientes y médicos con un administrador de la IPS.
+- Agenda de citas por turnos y vistas separadas para el paciente y el médico.
+- Reserva del propio paciente con selección de médico, fecha y turnos disponibles, comprobados nuevamente al guardar.
+- Atención por cita, historial del paciente, chat de seguimiento y avisos internos de demostración.
+- Registro y corrección de las mediciones habilitadas por las condiciones de seguimiento, con fecha del día calculada en America/Bogota.
 - Modo de demostración opcional para guardar varios registros completos en el mismo día y compararlos en la evolución y el historial.
 - Validación de datos y comprobación de propiedad del paciente en el backend.
 - Limitación de intentos de login y comprobación del origen de solicitudes que modifican datos.
 
-Los módulos de citas, médicos, enfermedades, alertas y chat se incorporarán en entregas posteriores.
+Consulta [altas, agenda y seguimiento](docs/nuevos-modulos.md) para preparar el primer administrador y recorrer los módulos. Los avisos quedan desactivados por defecto. Esta versión no incluye SMS, correo ni importación de archivos.
 
 ## Requisitos y ejecución
 
@@ -50,7 +54,7 @@ El seed crea el catálogo y la cuenta; al repetirlo conserva las contraseñas y 
 
 ## Registros para la demostración
 
-En apps/backend/.env, `MONITORING_DEMO_MODE=true` permite guardar un nuevo registro de seis mediciones en cada envío. Monitoreo Diario muestra el botón **Guardar nuevo registro** y conserva los anteriores. El historial separa cada envío y la evolución incluye la hora de sus mediciones.
+En apps/backend/.env, `MONITORING_DEMO_MODE=true` permite guardar un registro independiente por envío con todas las mediciones de las condiciones asignadas al paciente. Monitoreo Diario muestra el botón **Guardar nuevo registro** cuando hay un formulario habilitado. El historial separa cada envío y la evolución incluye su hora.
 
 Para volver al registro diario, cambia a `MONITORING_DEMO_MODE=false`, reinicia `npm run dev` y recarga la página. El botón vuelve a registrar o corregir las mediciones de hoy. Los registros de demostración existentes permanecen en el historial. No se requieren cambios en Supabase ni nuevas migraciones.
 
@@ -67,6 +71,7 @@ Para volver al registro diario, cambia a `MONITORING_DEMO_MODE=false`, reinicia 
 | npm run db:seed | Carga catálogo y cuenta ficticia |
 | npm run db:studio | Abre Prisma Studio |
 | npm run test:integration | Prueba la API con ambos servicios iniciados |
+| npm run test:modules | Prueba altas, agenda, atención, seguimiento y avisos con una base de pruebas |
 
 La prueba de integración crea pacientes ficticios temporales, comprueba aislamiento y persistencia, y elimina únicamente sus propios registros al terminar. Requiere conexión a la nueva base y que el backend esté ejecutándose.
 

@@ -1,15 +1,18 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard, type AuthenticatedRequest } from '../../auth/infrastructure/jwt-auth.guard';
+import { Roles, RolesGuard } from '../../auth/infrastructure/roles.guard';
 import { SaveDailyMonitoringDto } from '../application/vital-sign.dto';
 import { VitalSignUseCases } from '../application/vital-sign.use-cases';
 @Controller('vital-signs')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('PATIENT')
 export class VitalSignController {
   constructor(private readonly vitals: VitalSignUseCases) {}
   @Get('types')
   async types() { return { data: await this.vitals.listTypes() }; }
   @Get('daily-monitoring/settings')
-  settings() { return { data: this.vitals.settings() }; }
+  @Header('Cache-Control', 'no-store')
+  async settings(@Req() req: AuthenticatedRequest) { return { data: await this.vitals.settings(req.user.id) }; }
   @Post('daily-monitoring/entries/:patientId')
   async createEntry(@Req() req: AuthenticatedRequest, @Param('patientId', ParseUUIDPipe) patientId: string, @Body() dto: SaveDailyMonitoringDto) {
     return { message: 'Nuevo registro guardado.', data: await this.vitals.createDemoEntry(req.user.id, patientId, dto) };

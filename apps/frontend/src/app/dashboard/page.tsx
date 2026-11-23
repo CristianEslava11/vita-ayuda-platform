@@ -1,2 +1,1 @@
-import { redirect } from 'next/navigation';
-export default function Dashboard() { redirect('/dashboard/patient'); }
+export default function Dashboard() { return null; }

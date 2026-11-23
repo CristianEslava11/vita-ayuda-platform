@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
-import { USER_REPOSITORY, type AuthUser, type UserRepository } from '../domain/user.repository';
-export type AuthenticatedRequest = Request & { user: AuthUser };
+import { USER_REPOSITORY, canAccess, type ActiveAuthUser, type UserRepository } from '../domain/user.repository';
+export type AuthenticatedRequest = Request & { user: ActiveAuthUser };
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(private readonly jwt: JwtService, @Inject(USER_REPOSITORY) private readonly users: UserRepository) {}
@@ -17,7 +17,7 @@ export class JwtAuthGuard implements CanActivate {
       subject = payload.sub;
     } catch { throw new UnauthorizedException('Tu sesión no es válida o ha expirado.'); }
     const user = await this.users.findById(subject);
-    if (!user || !user.activo || !user.patientActive || user.roleName !== 'PATIENT') {
+    if (!canAccess(user)) {
       throw new UnauthorizedException('Tu cuenta no tiene acceso.');
     }
     request.user = user;

@@ -26,6 +26,7 @@ interface ChartDataPoint {
 
 interface PatientVitalsChartProps {
   vitals: VitalDataPoint[];
+  selectedType?: string;
   height?: number;
 }
 
@@ -92,34 +93,36 @@ function CustomTooltip({ active, payload, label }: any) {
   );
 }
 
-export default function PatientVitalsChart({ vitals, height = 220 }: PatientVitalsChartProps) {
-  const { data, label, unit, typeName } = useMemo(() => {
+export default function PatientVitalsChart({ vitals, selectedType, height = 220 }: PatientVitalsChartProps) {
+  const { data, label, unit } = useMemo(() => {
     if (vitals.length === 0) {
-      return { data: [] as ChartDataPoint[], label: '', unit: '', typeName: '' };
+      return { data: [] as ChartDataPoint[], label: '', unit: '' };
     }
 
-    // Count frequency of each vital sign type
-    const frequency = new Map<string, number>();
-    for (const v of vitals) {
-      const name = v.vitalSignTypeName ?? 'unknown';
-      frequency.set(name, (frequency.get(name) ?? 0) + 1);
-    }
+    let targetName = selectedType ?? '';
+    if (!targetName || !vitals.some(v => v.vitalSignTypeName === targetName)) {
+      // Count frequency of each vital sign type
+      const frequency = new Map<string, number>();
+      for (const v of vitals) {
+        const name = v.vitalSignTypeName ?? 'unknown';
+        frequency.set(name, (frequency.get(name) ?? 0) + 1);
+      }
 
-    // Pick the most frequent type
-    let topName = '';
-    let topCount = 0;
-    for (const [name, count] of frequency) {
-      if (count > topCount) {
-        topName = name;
-        topCount = count;
+      // Pick the most frequent type
+      let topCount = 0;
+      for (const [name, count] of frequency) {
+        if (count > topCount) {
+          targetName = name;
+          topCount = count;
+        }
       }
     }
 
     const filtered = vitals
-      .filter((v) => v.vitalSignTypeName === topName)
+      .filter((v) => v.vitalSignTypeName === targetName)
       .sort((a, b) => new Date(a.fechaRegistro).getTime() - new Date(b.fechaRegistro).getTime());
 
-    const presentation = getLabelAndUnit(topName);
+    const presentation = getLabelAndUnit(targetName);
 
     const sameDay = new Set(filtered.map(v => new Date(v.fechaRegistro).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }))).size === 1;
     const chartData: ChartDataPoint[] = filtered.map((v) => ({
@@ -134,9 +137,8 @@ export default function PatientVitalsChart({ vitals, height = 220 }: PatientVita
       data: chartData,
       label: presentation.label,
       unit: presentation.unit,
-      typeName: topName,
     };
-  }, [vitals]);
+  }, [vitals, selectedType]);
 
   if (data.length === 0) {
     return (

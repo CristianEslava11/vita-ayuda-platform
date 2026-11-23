@@ -8,6 +8,7 @@ import { UserPrismaRepository } from './infrastructure/user.prisma.repository';
 import { BcryptPasswordAdapter } from './infrastructure/password.adapter';
 import { AuthController } from './infrastructure/auth.controller';
 import { JwtAuthGuard } from './infrastructure/jwt-auth.guard';
+import { RolesGuard } from './infrastructure/roles.guard';
 
 @Module({
   imports: [
@@ -27,10 +28,10 @@ import { JwtAuthGuard } from './infrastructure/jwt-auth.guard';
   ],
   controllers: [AuthController],
   providers: [
-    LoginUseCase, JwtAuthGuard,
+    LoginUseCase, JwtAuthGuard, RolesGuard,
     { provide: USER_REPOSITORY, useClass: UserPrismaRepository },
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordAdapter },
   ],
-  exports: [JwtAuthGuard, JwtModule, USER_REPOSITORY],
+  exports: [JwtAuthGuard, RolesGuard, JwtModule, USER_REPOSITORY, PASSWORD_HASHER],
 })
 export class AuthModule {}

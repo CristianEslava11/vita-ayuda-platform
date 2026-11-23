@@ -6,6 +6,7 @@ export interface VitalSignTypeEntity { id: string; nombre: string; unidadBase: s
 export interface VitalValue { vitalSignTypeId: string; valor: number; }
 export const VITAL_SIGN_REPOSITORY = Symbol('VITAL_SIGN_REPOSITORY');
 export interface VitalSignRepository {
+  conditionCodes(patientId: string): Promise<string[]>;
   listTypes(): Promise<VitalSignTypeEntity[]>;
   list(patientId: string, limit: number): Promise<VitalSignEntity[]>;
   today(patientId: string, start: Date, end: Date): Promise<VitalSignEntity[]>;

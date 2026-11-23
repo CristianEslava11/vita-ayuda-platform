@@ -12,14 +12,9 @@ import {
 } from '@/services/patient-portal.service';
 import styles from '../patient.module.css';
 import { PlusIcon } from '@/components/ui/icons';
+import { VITAL_FIELDS, type VitalFieldKey } from '@vita-ayuda/shared';
 
-type FieldKey =
-  | 'glucose'
-  | 'blood_pressure_systolic'
-  | 'blood_pressure_diastolic'
-  | 'heart_rate'
-  | 'body_weight'
-  | 'oxygen_saturation';
+type FieldKey = VitalFieldKey;
 
 interface VitalField {
   key: FieldKey;
@@ -31,79 +26,26 @@ interface VitalField {
   max: number;
 }
 
-const FIELD_CATALOG: Record<FieldKey, VitalField> = {
-  glucose: {
-    key: 'glucose',
-    label: 'Glucosa',
-    unit: 'mg/dL',
-    inputMode: 'decimal',
-    placeholder: 'Ej. 132',
-    min: 20,
-    max: 600,
-  },
-  blood_pressure_systolic: {
-    key: 'blood_pressure_systolic',
-    label: 'Presion sistolica',
-    unit: 'mmHg',
-    inputMode: 'numeric',
-    placeholder: 'Ej. 125',
-    min: 60,
-    max: 250,
-  },
-  blood_pressure_diastolic: {
-    key: 'blood_pressure_diastolic',
-    label: 'Presion diastolica',
-    unit: 'mmHg',
-    inputMode: 'numeric',
-    placeholder: 'Ej. 82',
-    min: 30,
-    max: 160,
-  },
-  heart_rate: {
-    key: 'heart_rate',
-    label: 'Frecuencia cardiaca',
-    unit: 'bpm',
-    inputMode: 'numeric',
-    placeholder: 'Ej. 76',
-    min: 30,
-    max: 220,
-  },
-  body_weight: {
-    key: 'body_weight',
-    label: 'Peso corporal',
-    unit: 'kg',
-    inputMode: 'decimal',
-    placeholder: 'Ej. 72.5',
-    min: 20,
-    max: 250,
-  },
-  oxygen_saturation: {
-    key: 'oxygen_saturation',
-    label: 'Saturacion de oxigeno',
-    unit: '%',
-    inputMode: 'numeric',
-    placeholder: 'Ej. 96',
-    min: 50,
-    max: 100,
-  },
+const EXAMPLE_VALUES: Record<FieldKey, string> = {
+  glucose: '132',
+  blood_pressure_systolic: '125',
+  blood_pressure_diastolic: '82',
+  heart_rate: '76',
+  body_weight: '72.5',
+  oxygen_saturation: '96',
 };
-
-const FIELD_ORDER: FieldKey[] = [
-  'glucose',
-  'blood_pressure_systolic',
-  'blood_pressure_diastolic',
-  'heart_rate',
-  'body_weight',
-  'oxygen_saturation',
-];
+const FIELDS: VitalField[] = VITAL_FIELDS.map(field => ({
+  ...field,
+  inputMode: field.key === 'glucose' || field.key === 'body_weight' ? 'decimal' : 'numeric',
+  placeholder: `Ej. ${EXAMPLE_VALUES[field.key]}`,
+}));
 
 function getTypeIdByName(types: VitalSignTypeItem[], field: VitalField): string | null {
   return types.find((type) => type.nombre === field.key)?.id ?? null;
 }
 
 function getVitalLabel(vital: VitalSignItem): string {
-  const key = vital.vitalSignTypeName as FieldKey | null;
-  return key && FIELD_CATALOG[key] ? FIELD_CATALOG[key].label : 'Signo vital';
+  return FIELDS.find(field => field.key === vital.vitalSignTypeName)?.label ?? 'Signo vital';
 }
 
 function buildTodayValues(
@@ -137,13 +79,15 @@ export default function PatientMonitoringPage() {
   const [recentVitals, setRecentVitals] = useState<VitalSignItem[]>([]);
   const [todayMonitoring, setTodayMonitoring] = useState<TodayDailyMonitoring | null>(null);
   const [demoEnabled, setDemoEnabled] = useState(false);
+  const [fieldKeys, setFieldKeys] = useState<FieldKey[]>([]);
+  const [conditions, setConditions] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fields = useMemo(() => FIELD_ORDER.map(key => FIELD_CATALOG[key]), []);
+  const fields = useMemo(() => FIELDS.filter(field => fieldKeys.includes(field.key)), [fieldKeys]);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,6 +120,8 @@ export default function PatientMonitoringPage() {
           setRecentVitals(vitals);
           setTodayMonitoring(today);
           setDemoEnabled(settings.demoEnabled);
+          setFieldKeys(settings.fieldKeys);
+          setConditions(settings.conditions.map(condition => condition.name));
           if (today.hasMonitoringToday) {
             setValues(buildTodayValues(today, vitalTypes));
           }
@@ -200,7 +146,7 @@ export default function PatientMonitoringPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!patient || !user?.id) return;
+    if (!patient || !user?.id || !fields.length) return;
 
     const missingField = fields.find((field) => !values[field.key]?.trim());
     if (missingField) {
@@ -281,7 +227,7 @@ export default function PatientMonitoringPage() {
     <div className={styles.page}>
       <h1 className={styles.pageTitle}>Monitoreo Diario</h1>
       <p className={styles.pageSubtitle}>
-        {demoEnabled ? 'Registra varias mediciones para comparar su evolución.' : 'Registra o corrige tus signos vitales del dia.'}
+        {fields.length ? 'Registra las mediciones indicadas para tu seguimiento.' : 'Consulta el estado de tu monitoreo.'}
       </p>
 
       {error && <div role="alert" className={`${styles.notice} ${styles.noticeError}`}>{error}</div>}
@@ -294,14 +240,18 @@ export default function PatientMonitoringPage() {
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>{demoEnabled ? 'Nuevo registro' : 'Registro de hoy'}</h2>
           <span className={styles.cardBadge}>
-            {demoEnabled ? 'Modo demostración' : todayMonitoring?.hasMonitoringToday ? 'Registrado hoy' : `${fields.length} campos`}
+            {!fields.length ? 'Pendiente' : demoEnabled ? 'Modo demostración' : todayMonitoring?.hasMonitoringToday ? 'Registrado hoy' : `${fields.length} campos`}
           </span>
         </div>
         <div className={styles.cardBody}>
-          {demoEnabled && <div className={`${styles.notice} ${styles.noticeSuccess}`}>
+          {conditions.length > 0 && <p className={styles.alertMessage}>Seguimiento de {conditions.join(', ')}.</p>}
+          {patient && !fields.length && (
+            <p className={styles.alertMessage}>Tu médico habilitará el formulario al registrar una condición de seguimiento durante la consulta. Puedes revisar tus turnos en <Link href="/dashboard/patient/appointments">Mis Citas</Link>.</p>
+          )}
+          {demoEnabled && fields.length > 0 && <div className={`${styles.notice} ${styles.noticeSuccess}`}>
             Cada guardado crea un registro independiente. Las mediciones anteriores se conservan en el historial.
           </div>}
-          {!demoEnabled && todayMonitoring?.hasMonitoringToday && (
+          {!demoEnabled && fields.length > 0 && todayMonitoring?.hasMonitoringToday && (
             <div className={`${styles.notice} ${styles.noticeSuccess}`}>
               Ya registraste tu monitoreo de hoy a las {formatMonitoringTime(todayMonitoring.date)}.
               Puedes revisar o corregir los valores antes de finalizar el dia.

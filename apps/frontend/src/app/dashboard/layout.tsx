@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { DASHBOARD_BY_ROLE } from '@/services/dashboard-role';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -8,16 +9,14 @@ import {
   HomeIcon,
   HeartPulseIcon,
   ClipboardListIcon,
-  FileTextIcon,
   CalendarIcon,
   BellIcon,
-  UsersIcon,
-  ActivityIcon,
-  AlertTriangleIcon,
+  FileTextIcon,
+  MessageCircleIcon,
   SettingsIcon,
+  UsersIcon,
   LogoutIcon,
   MenuIcon,
-  MessageCircleIcon,
 } from '@/components/ui/icons';
 import styles from './dashboard.module.css';
 
@@ -25,7 +24,6 @@ interface NavItem {
   label: string;
   icon: React.ElementType;
   href: string;
-  badge?: string;
 }
 
 interface NavSection {
@@ -39,27 +37,36 @@ const patientNav: NavSection[] = [
     { label: 'Mis Signos Vitales', icon: HeartPulseIcon, href: '/dashboard/patient/vitals' },
     { label: 'Monitoreo Diario', icon: ClipboardListIcon, href: '/dashboard/patient/monitoring' },
   ]},
-  { section: 'Mi Salud', items: [{ label: 'Mi Perfil', icon: UsersIcon, href: '/dashboard/patient/profile' }] },
+  { section: 'Mi Salud', items: [
+    { label: 'Mis Citas', icon: CalendarIcon, href: '/dashboard/patient/appointments' },
+    { label: 'Historial de atención', icon: FileTextIcon, href: '/dashboard/patient/records' },
+    { label: 'Seguimiento', icon: MessageCircleIcon, href: '/dashboard/patient/follow-up' },
+    { label: 'Avisos', icon: BellIcon, href: '/dashboard/patient/alerts' },
+    { label: 'Mi Perfil', icon: UsersIcon, href: '/dashboard/patient/profile' },
+  ] },
 ];
 
 const doctorNav: NavSection[] = [
   {
     section: 'Principal',
     items: [
-      { label: 'Dashboard', icon: HomeIcon, href: '/dashboard/doctor' },
-      { label: 'Mis Pacientes', icon: UsersIcon, href: '/dashboard/doctor/patients' },
-      { label: 'Monitoreo', icon: ActivityIcon, href: '/dashboard/doctor/monitoring' },
+      { label: 'Panel médico', icon: HomeIcon, href: '/dashboard/doctor' },
+      { label: 'Mi Agenda', icon: CalendarIcon, href: '/dashboard/doctor/appointments' },
+      { label: 'Mis pacientes', icon: UsersIcon, href: '/dashboard/doctor/patients' },
+      { label: 'Monitoreo clínico', icon: HeartPulseIcon, href: '/dashboard/doctor/monitoring' },
       { label: 'Seguimiento', icon: MessageCircleIcon, href: '/dashboard/doctor/follow-up' },
+      { label: 'Alertas activas', icon: BellIcon, href: '/dashboard/doctor/alerts' },
+      { label: 'Reglas clínicas', icon: SettingsIcon, href: '/dashboard/doctor/rules' },
     ],
   },
-  {
-    section: 'Gestion',
-    items: [
-      { label: 'Citas del Dia', icon: CalendarIcon, href: '/dashboard/doctor/appointments' },
-      { label: 'Alertas Activas', icon: AlertTriangleIcon, href: '/dashboard/doctor/alerts' },
-      { label: 'Reglas Clinicas', icon: SettingsIcon, href: '/dashboard/doctor/rules' },
-    ],
-  },
+];
+
+const adminNav: NavSection[] = [
+  { section: 'Gestión', items: [
+    { label: 'Altas de cuenta', icon: UsersIcon, href: '/dashboard/admin' },
+    { label: 'Agenda de la IPS', icon: CalendarIcon, href: '/dashboard/admin/appointments' },
+    { label: 'Reglas de demostración', icon: SettingsIcon, href: '/dashboard/admin/rules' },
+  ] },
 ];
 
 export default function DashboardLayout({
@@ -71,21 +78,14 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const home = user ? DASHBOARD_BY_ROLE[user.roleName] : '/login';
+  const canShow = !!user && (pathname === home || pathname.startsWith(home + '/'));
 
   useEffect(() => {
     if (isLoading) return;
 
-    if (!user) {
-      router.replace('/login');
-      return;
-    }
-
-    const role = (user.roleName ?? '').toUpperCase();
-    if (role === 'ADMIN') {
-      router.replace('/admin');
-    }
-  }, [isLoading, router, user]);
+    if (!canShow) router.replace(home);
+  }, [isLoading, router, canShow, home]);
 
   if (isLoading) {
     return (
@@ -96,33 +96,17 @@ export default function DashboardLayout({
     );
   }
 
-  if (!user) {
+  if (!user || !canShow) {
     return (
       <div className={styles.loadingScreen}>
         <div className={styles.loadingSpinner} />
-        <p className={styles.loadingText}>Redirigiendo al login...</p>
+        <p className={styles.loadingText}>Abriendo tu portal...</p>
       </div>
     );
   }
 
-  const role = (user.roleName ?? '').toLowerCase();
-  const isDoctor = role === 'doctor';
-  const navSections = isDoctor ? doctorNav : patientNav;
-  const roleLabel = isDoctor ? 'Doctor' : 'Paciente';
-
-  // Dynamically map navigation sections to inject the dynamic badge
-  const mappedNavSections = navSections.map((section) => ({
-    ...section,
-    items: section.items.map((item) => {
-      if (item.href === '/dashboard/patient/alerts' || item.href === '/dashboard/doctor/alerts') {
-        return {
-          ...item,
-          badge: unreadCount > 0 ? String(unreadCount) : undefined,
-        };
-      }
-      return item;
-    }),
-  }));
+  const navSections = { ADMIN: adminNav, DOCTOR: doctorNav, PATIENT: patientNav }[user.roleName];
+  const roleLabel = { ADMIN: 'Administración', DOCTOR: 'Médico', PATIENT: 'Paciente' }[user.roleName];
   const initials =
     (user.fullName || '')
       .split(' ')
@@ -159,7 +143,7 @@ export default function DashboardLayout({
         </div>
 
         <nav className={styles.sidebarNav}>
-          {mappedNavSections.map((section) => (
+          {navSections.map((section) => (
             <div key={section.section} className={styles.navSection}>
               <div className={styles.navSectionTitle}>{section.section}</div>
               {section.items.map((item) => {
@@ -169,7 +153,7 @@ export default function DashboardLayout({
                     key={item.href}
                     href={item.href}
                     className={`${styles.navLink} ${
-                      pathname === item.href ? styles.navLinkActive : ''
+                      (pathname === item.href || (item.href !== home && pathname.startsWith(item.href + '/'))) ? styles.navLinkActive : ''
                     }`}
                     onClick={() => setSidebarOpen(false)}
                   >
@@ -177,9 +161,6 @@ export default function DashboardLayout({
                       <Icon size={18} className={styles.navLinkIcon} />
                     </span>
                     {item.label}
-                    {item.badge && (
-                      <span className={styles.navBadge}>{item.badge}</span>
-                    )}
                   </Link>
                 );
               })}

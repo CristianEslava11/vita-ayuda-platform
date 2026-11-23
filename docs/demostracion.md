@@ -1,5 +1,7 @@
 # Demostración del avance
 
+Para usar los seis valores de este guion, asigna E11 e I50 a una cuenta ficticia desde la consulta del médico. Si la cuenta tiene solo una condición, registra únicamente los campos que muestra el formulario. Para demostrar cómo se habilita, empieza con una cuenta nueva y sigue el [recorrido de atención](nuevos-modulos.md).
+
 1. Ejecuta npm run dev y abre http://localhost:3000/login.
 2. Inicia sesión con paciente@vitaayuda.local y Paciente2026!.
 3. Muestra el dashboard: resumen, indicador vital, gráfica y perfil vinculado.

@@ -2,12 +2,12 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const crypto = require('node:crypto');
-process.loadEnvFile(path.join(__dirname, '../.env'));
+if (!process.env.DATABASE_URL) process.loadEnvFile(path.join(__dirname, '../.env'));
 const { PrismaClient } = require('@prisma/client');
 const { hash } = require('bcryptjs');
 const prisma = new PrismaClient();
-const api = 'http://localhost:3001/api';
-const origin = 'http://localhost:3000';
+const api = process.env.VITA_TEST_API_URL || 'http://localhost:3001/api';
+const origin = process.env.FRONTEND_URL || 'http://localhost:3000';
 const accounts = [];
 let types;
 async function call(endpoint, { cookie, body, method = 'GET', requestOrigin = origin } = {}) {
@@ -17,11 +17,16 @@ before(async () => {
   const role = await prisma.role.findUniqueOrThrow({ where: { nombre: 'PATIENT' } });
   types = await prisma.vitalSignType.findMany();
   assert.equal(types.length, 6);
+  const conditions = await prisma.disease.findMany({ where: { code: { in: ['E11', 'I50'] } } });
+  assert.equal(conditions.length, 2);
   for (let index = 0; index < 2; index++) {
     const email = 'integration-' + crypto.randomUUID() + '@vitaayuda.local';
     const password = 'Integration2026!';
     const user = await prisma.user.create({ data: { email, passwordHash: await hash(password, 12), userRoles: { create: { roleId: role.id } }, patient: { create: { nombres: 'Prueba', apellidos: 'Integración' } } }, include: { patient: true } });
     accounts.push({ ...user, password, cookie: '' });
+    await prisma.patientCondition.createMany({
+      data: conditions.map(disease => ({ patientId: user.patient.id, diseaseId: disease.id })),
+    });
     const login = await call('/auth/login', { method: 'POST', body: { email, password } });
     assert.equal(login.status, 200);
     const header = login.headers.get('set-cookie');
@@ -35,6 +40,7 @@ before(async () => {
 });
 after(async () => {
   for (const account of accounts) {
+    await prisma.patientCondition.deleteMany({ where: { patientId: account.patient.id } });
     await prisma.patient.deleteMany({ where: { userId: account.id } });
     await prisma.user.deleteMany({ where: { id: account.id } });
   }

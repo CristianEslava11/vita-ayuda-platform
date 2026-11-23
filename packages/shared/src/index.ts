@@ -7,3 +7,7 @@ export interface SystemStatus {
 }
 
 export * from './vital-fields';
+export * from './chronic-monitoring';
+export const CARE_WINDOW_MS = 2 * 60 * 60 * 1000;
+export const USER_ROLES = ['ADMIN', 'DOCTOR', 'PATIENT'] as const;
+export type UserRoleName = (typeof USER_ROLES)[number];

@@ -3,6 +3,7 @@
 import { useEffect, useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { DASHBOARD_BY_ROLE } from '@/services/dashboard-role';
 import { MailIcon, LockIcon, EyeIcon, EyeOffIcon, AlertTriangleIcon, HeartPulseIcon, BellIcon, FileTextIcon } from '@/components/ui/icons';
 import styles from './login.module.css';
 
@@ -18,14 +19,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (isLoading || !user) return;
 
-    const roleName = (user.roleName || '').toUpperCase();
-    if (roleName === 'ADMIN') {
-      router.replace('/admin');
-    } else if (roleName === 'DOCTOR') {
-      router.replace('/dashboard/doctor');
-    } else {
-      router.replace('/dashboard/patient');
-    }
+    router.replace(DASHBOARD_BY_ROLE[user.roleName]);
   }, [isLoading, router, user]);
 
   const handleSubmit = async (e: FormEvent) => {

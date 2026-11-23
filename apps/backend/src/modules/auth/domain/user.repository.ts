@@ -1,11 +1,17 @@
+import type { UserRoleName } from '@vita-ayuda/shared';
+
 export interface AuthUser {
   id: string;
   email: string;
   passwordHash: string;
   activo: boolean;
-  patientActive: boolean;
+  profileActive: boolean;
   fullName: string;
-  roleName: string;
+  roleName: UserRoleName | null;
+}
+export type ActiveAuthUser = AuthUser & { roleName: UserRoleName };
+export function canAccess(user: AuthUser | null): user is ActiveAuthUser {
+  return !!(user?.activo && user.roleName && user.profileActive);
 }
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 export interface UserRepository {
@@ -13,4 +19,7 @@ export interface UserRepository {
   findById(id: string): Promise<AuthUser | null>;
 }
 export const PASSWORD_HASHER = Symbol('PASSWORD_HASHER');
-export interface PasswordHasher { compare(password: string, hash?: string): Promise<boolean>; }
+export interface PasswordHasher {
+  compare(password: string, hash?: string): Promise<boolean>;
+  hash(password: string): Promise<string>;
+}
