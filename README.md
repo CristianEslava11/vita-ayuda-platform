@@ -1,82 +1,80 @@
 # Vita Ayuda
 
-Plataforma de seguimiento y monitoreo de pacientes para una IPS piloto.
+Plataforma para una IPS piloto que reúne la reserva de citas, la atención médica y el seguimiento de pacientes con condiciones crónicas.
 
-## Funciones disponibles
+## Funciones por rol
 
-- Inicio y cierre de sesión mediante cookie HttpOnly y JWT con duración de 24 horas.
-- Contraseñas protegidas con hash bcrypt.
-- Perfil del paciente vinculado a su cuenta mediante userId.
-- Dashboard del paciente, formulario de monitoreo diario e historial de mediciones con gráficas.
-- Altas manuales de pacientes y médicos con un administrador de la IPS.
-- Agenda de citas por turnos y vistas separadas para el paciente y el médico.
-- Reserva del propio paciente con selección de médico, fecha y turnos disponibles, comprobados nuevamente al guardar.
-- Atención por cita, historial del paciente, chat de seguimiento y avisos internos de demostración.
-- Registro y corrección de las mediciones habilitadas por las condiciones de seguimiento, con fecha del día calculada en America/Bogota.
-- Modo de demostración opcional para guardar varios registros completos en el mismo día y compararlos en la evolución y el historial.
-- Validación de datos y comprobación de propiedad del paciente en el backend.
-- Limitación de intentos de login y comprobación del origen de solicitudes que modifican datos.
+| Rol | Funciones |
+| --- | --- |
+| Paciente | Reserva una cita eligiendo médico, fecha y turno. Puede cancelar citas propias futuras que aún no han iniciado. Registra signos vitales según las condiciones asignadas y consulta su evolución, historial de atención, avisos y conversaciones de seguimiento. |
+| Médico | Consulta su panel, filtra la agenda e inicia las citas asignadas. Registra notas de atención, diagnósticos, condiciones y tratamientos. Durante la consulta o el seguimiento vigente, consulta la ficha y la evolución del paciente. También puede responder mensajes, revisar alertas y consultar las reglas configuradas. |
+| Administración | Crea, edita, desactiva y reactiva cuentas de médicos y pacientes. Configura los horarios semanales y bloquea fechas completas. Gestiona la agenda de la IPS, reprograma y cancela citas, y administra las reglas de avisos. |
 
-Consulta [altas, agenda y seguimiento](docs/nuevos-modulos.md) para preparar el primer administrador y recorrer los módulos. Los avisos quedan desactivados por defecto. Esta versión no incluye SMS, correo ni importación de archivos.
+Las citas duran 30 minutos y se muestran en hora de Bogotá. Los médicos empiezan con un horario editable de lunes a viernes, de 08:00 a 17:00. El backend vuelve a comprobar el horario, los bloqueos y los cruces al reservar o reprogramar. La cancelación conserva la cita en el historial y libera el turno. La desactivación de una cuenta requiere resolver primero sus citas futuras o en atención. [Guía de módulos](docs/nuevos-modulos.md)
+
+Las contraseñas se guardan con bcrypt. La sesión usa un JWT de 24 horas en una cookie `HttpOnly`. El backend verifica el rol, el estado de la cuenta y el acceso a cada registro. También limita los intentos de inicio de sesión y valida el origen de las solicitudes que modifican datos. [Arquitectura y controles de acceso](docs/arquitectura.md)
 
 ## Requisitos y ejecución
 
 Node.js 22 o superior, npm, Git y un proyecto PostgreSQL en Supabase.
 
-Desde la raíz:
+En la raíz del repositorio, instala las dependencias y prepara los archivos de entorno.
 
 ```powershell
 npm install
 npm run setup:env
 ```
 
-Configura DATABASE_URL en apps/backend/.env siguiendo [la guía de Supabase](docs/supabase.md). setup:env genera un JWT_SECRET aleatorio solo si no existe y crea los archivos de entorno locales sin reemplazar la configuración existente.
+Configura `DATABASE_URL` en `apps/backend/.env`. El comando `npm run setup:env` genera `JWT_SECRET` si está vacío y conserva la configuración existente. [Configuración de Supabase](docs/supabase.md)
+
+Para crear el primer administrador, define `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD` en el mismo archivo antes de ejecutar el seed. Usa una contraseña de al menos 12 caracteres y hasta 72 bytes. [Preparación del administrador](docs/nuevos-modulos.md#preparación-local)
+
+Aplica las migraciones, genera el cliente Prisma, carga los catálogos e inicia el sistema.
 
 ```powershell
 npm run db:deploy
+npm run db:generate
 npm run db:seed
 npm run dev
 ```
 
-- Aplicación: http://localhost:3000/login
-- API: http://localhost:3001/api
-- Estado: http://localhost:3001/api/health
-- Ctrl+C detiene ambos procesos.
+- [Aplicación](http://localhost:3000/login)
+- [Estado de la API](http://localhost:3001/api/health)
 
-Usa localhost para ambas aplicaciones. FRONTEND_URL debe coincidir con el origen que abre el navegador.
+La API usa `http://localhost:3001/api` por defecto. Abre la aplicación con el mismo origen configurado en `FRONTEND_URL`. Presiona `Ctrl+C` para detener ambos servicios.
 
-## Cuenta ficticia de demostración
+Para actualizar una base ya preparada, detén los servicios, aplica `npm run db:deploy` y vuelve a iniciar con `npm run dev`. Las migraciones de horarios conservan las citas existentes.
 
-- Correo: paciente@vitaayuda.local
-- Contraseña: Paciente2026!
+## Demostración
 
-El seed crea el catálogo y la cuenta; al repetirlo conserva las contraseñas y los perfiles existentes. Las mediciones del paciente se registran desde el formulario.
+El seed crea los catálogos y una cuenta ficticia de paciente. Al repetirlo, conserva las contraseñas y los perfiles existentes.
 
-## Registros para la demostración
+- **Correo** `paciente@vitaayuda.local`
+- **Contraseña** `Paciente2026!`
 
-En apps/backend/.env, `MONITORING_DEMO_MODE=true` permite guardar un registro independiente por envío con todas las mediciones de las condiciones asignadas al paciente. Monitoreo Diario muestra el botón **Guardar nuevo registro** cuando hay un formulario habilitado. El historial separa cada envío y la evolución incluye su hora.
+Con una cuenta de administrador, crea un médico ficticio y configura su horario. Como paciente, reserva una cita. Como médico, inicia la consulta y asigna al paciente una condición de seguimiento al guardar la nota. Luego vuelve al portal del paciente para registrar las mediciones habilitadas por esa condición y revisar el historial, la gráfica de evolución y el chat de seguimiento. [Guion de demostración](docs/demostracion.md)
 
-Para volver al registro diario, cambia a `MONITORING_DEMO_MODE=false`, reinicia `npm run dev` y recarga la página. El botón vuelve a registrar o corregir las mediciones de hoy. Los registros de demostración existentes permanecen en el historial. No se requieren cambios en Supabase ni nuevas migraciones.
+En `apps/backend/.env`, `MONITORING_DEMO_MODE=true` permite guardar varios registros independientes el mismo día con **Guardar nuevo registro**. Con `MONITORING_DEMO_MODE=false`, el formulario registra o corrige las mediciones del día y conserva el historial. `INTERNAL_ALERTS_ENABLED=true` habilita la evaluación de las reglas de avisos que configure Administración para la demostración. Ambas opciones están desactivadas por defecto. Reinicia el backend después de cambiar su configuración.
 
 ## Comandos
 
 | Comando | Propósito |
 | --- | --- |
-| npm run setup:env | Prepara entorno local y secreto JWT |
-| npm run dev | Inicia frontend y backend |
-| npm run build | Compila paquetes y aplicaciones |
-| npm run typecheck | Valida TypeScript |
-| npm run db:validate | Valida el esquema Prisma |
-| npm run db:deploy | Aplica migraciones versionadas |
-| npm run db:seed | Carga catálogo y cuenta ficticia |
-| npm run db:studio | Abre Prisma Studio |
-| npm run test:integration | Prueba la API con ambos servicios iniciados |
-| npm run test:modules | Prueba altas, agenda, atención, seguimiento y avisos con una base de pruebas |
+| `npm run setup:env` | Prepara el entorno local y el secreto JWT |
+| `npm run dev` | Inicia el frontend y el backend |
+| `npm run build` | Compila los paquetes y las aplicaciones |
+| `npm run typecheck` | Valida TypeScript |
+| `npm run db:validate` | Valida el esquema Prisma |
+| `npm run db:deploy` | Aplica las migraciones versionadas |
+| `npm run db:generate` | Genera el cliente Prisma |
+| `npm run db:seed` | Carga los catálogos, el paciente ficticio y el administrador inicial si está configurado |
+| `npm run db:studio` | Abre Prisma Studio |
+| `npm run test:unit` | Ejecuta las pruebas unitarias del backend |
+| `npm run test:integration` | Comprueba sesión, aislamiento y monitoreo |
+| `npm run test:modules` | Comprueba cuentas, horarios, citas, atención, seguimiento y avisos |
 
-La prueba de integración crea pacientes ficticios temporales, comprueba aislamiento y persistencia, y elimina únicamente sus propios registros al terminar. Requiere conexión a la nueva base y que el backend esté ejecutándose.
+Ejecuta las pruebas de integración con el backend conectado a una base PostgreSQL de pruebas con migraciones y catálogos cargados. Configura `DATABASE_URL` para esa base y define `VITA_MODULES_TEST=true` para `npm run test:modules`. [Configuración de las pruebas](docs/nuevos-modulos.md#comprobaciones)
 
 ## Arquitectura
 
-Monorepo con npm workspaces. Backend NestJS como monolito modular, con arquitectura hexagonal por módulo; frontend Next.js con App Router.
-
-Ver [arquitectura](docs/arquitectura.md), [guion de demostración](docs/demostracion.md) y [configuración de Supabase](docs/supabase.md).
+Vita Ayuda es un monorepo con npm workspaces. El frontend usa Next.js con App Router. El backend usa NestJS como monolito modular y aplica arquitectura hexagonal por módulo. Prisma gestiona la persistencia en PostgreSQL. [Arquitectura del proyecto](docs/arquitectura.md)
