@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { CARE_WINDOW_MS } from '@vita-ayuda/shared';
-import { administrationService, appointmentsService, type AgendaFilters, type Appointment } from '@/services/appointments.service';
+import { administrationService, appointmentsService, type AgendaAccountFilter, type AgendaFilters, type Appointment, type ScheduleForm } from '@/services/appointments.service';
 import styles from './workspace.module.css';
 import PatientBooking from './patient-booking';
 import { bogotaDay } from './workspace-data';
@@ -11,12 +11,11 @@ import { bogotaDay } from './workspace-data';
 type Audience = 'admin' | 'doctor' | 'patient';
 const bogota = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' });
 const emptyFilters: AgendaFilters = { date: '', search: '', status: '' };
-const hours = Array.from({ length: 48 }, (_, index) => `${String(Math.floor(index / 2)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`);
+const clock = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hour12: false });
 
-function slot(form: FormData) { return `${form.get('date')}T${form.get('time')}:00-05:00`; }
 function problemText(error: unknown) { return error instanceof Error ? error.message : 'No se pudo completar la solicitud.'; }
 
-function PersonPicker({ doctor }: { doctor: boolean }) {
+function PersonPicker({ doctor, onPick }: { doctor: boolean; onPick: (id: string) => void }) {
   const [search, setSearch] = useState('');
   const [options, setOptions] = useState<{ id: string; label: string }[]>([]);
   const [picked, setPicked] = useState<{ id: string; label: string }>();
@@ -48,7 +47,10 @@ function PersonPicker({ doctor }: { doctor: boolean }) {
         <input type="search" value={search} maxLength={100} onChange={event => { setLoading(true); setError(''); setSearch(event.target.value); }} placeholder={doctor ? 'Nombre o registro profesional' : 'Nombre o documento'} />
       </label>
       <label className={styles.field}>{doctor ? 'Médico' : 'Paciente'}
-        <select required name={doctor ? 'doctorId' : 'patientId'} value={picked?.id ?? ''} onChange={event => setPicked(visible.find(person => person.id === event.target.value))}>
+        <select required value={picked?.id ?? ''} onChange={event => {
+          setPicked(visible.find(person => person.id === event.target.value));
+          onPick(event.target.value);
+        }}>
           <option value="">{loading ? 'Buscando…' : 'Selecciona una persona'}</option>
           {visible.map(person => <option key={person.id} value={person.id}>{person.label}</option>)}
         </select>
@@ -59,19 +61,66 @@ function PersonPicker({ doctor }: { doctor: boolean }) {
   );
 }
 
-function TimeFields() {
-  return (
+function AdminAppointmentForm({ appointment, busy, revision, onSave, onDismiss }: {
+  appointment?: Appointment; busy: boolean; revision: number;
+  onSave: (input: ScheduleForm) => void; onDismiss?: () => void;
+}) {
+  const [patientId, setPatientId] = useState(appointment?.patient.id ?? '');
+  const [doctorId, setDoctorId] = useState(appointment?.doctor.id ?? '');
+  const [date, setDate] = useState(appointment ? bogotaDay(new Date(appointment.startsAt)) : bogotaDay);
+  const [startsAt, setStartsAt] = useState('');
+  const [availability, setAvailability] = useState<{ key: string; slots: string[]; error?: string }>();
+  const requestKey = `${patientId}:${doctorId}:${date}:${revision}`;
+  const canQuery = !!(patientId && doctorId && date);
+  const active = availability?.key === requestKey ? availability : undefined;
+  const slots = active?.slots ?? [];
+
+  useEffect(() => {
+    if (!canQuery) return;
+    const controller = new AbortController();
+    void appointmentsService.adminAvailability(patientId, doctorId, date, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setAvailability({ key: requestKey, slots: result.slots }); })
+      .catch(error => { if (!controller.signal.aborted) setAvailability({ key: requestKey, slots: [], error: problemText(error) }); });
+    return () => controller.abort();
+  }, [canQuery, date, doctorId, patientId, requestKey]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !slots.includes(startsAt)) return;
+    const reason = appointment?.reason ?? String(new FormData(event.currentTarget).get('reason'));
+    onSave({ patientId, doctorId, startsAt, reason });
+  }
+
+  return <form className={appointment ? styles.fields : styles.card} onSubmit={submit}>
+    {!appointment && <>
+      <h2>Nueva cita</h2>
+      <div className={styles.split}>
+        <PersonPicker doctor={false} onPick={id => { setPatientId(id); setStartsAt(''); }} />
+        <PersonPicker doctor onPick={id => { setDoctorId(id); setStartsAt(''); }} />
+      </div>
+    </>}
     <div className={styles.split}>
-      <label className={styles.field}>Fecha (Bogotá)<input type="date" name="date" min={bogotaDay()} required /></label>
-      <label className={styles.field}>Hora (Bogotá)<select name="time" required defaultValue="">
-        <option value="">Selecciona un turno</option>
-        {hours.map(hour => <option key={hour}>{hour}</option>)}
-      </select></label>
+      <label className={styles.field}>Fecha (Bogotá)
+        <input type="date" min={bogotaDay()} required value={date} onChange={event => { setDate(event.target.value); setStartsAt(''); }} />
+      </label>
+      <label className={styles.field}>Hora disponible (Bogotá)
+        <select required disabled={!slots.length || busy} value={slots.includes(startsAt) ? startsAt : ''}
+          onChange={event => setStartsAt(event.target.value)}>
+          <option value="">{!canQuery ? 'Selecciona las cuentas y la fecha' : !active ? 'Consultando turnos…' : slots.length ? 'Selecciona un turno' : 'Sin turnos disponibles'}</option>
+          {slots.map(slot => <option key={slot} value={slot}>{clock.format(new Date(slot))}</option>)}
+        </select>
+      </label>
     </div>
-  );
+    {active?.error && <p className={`${styles.notice} ${styles.error}`} role="alert">{active.error}</p>}
+    {!appointment && <label className={styles.field}>Motivo de la cita<input name="reason" maxLength={200} required placeholder="Ej. Consulta de control" /></label>}
+    <div className={styles.actions}>
+      <button className={styles.button} disabled={busy || !slots.includes(startsAt)}>{appointment ? 'Guardar nuevo turno' : 'Agendar cita'}</button>
+      {onDismiss && <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={onDismiss} disabled={busy}>Volver</button>}
+    </div>
+  </form>;
 }
 
-export default function AppointmentBoard({ audience }: { audience: Audience }) {
+export default function AppointmentBoard({ audience, accountFilter }: { audience: Audience; accountFilter?: AgendaAccountFilter }) {
   const [items, setItems] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<string | null>(null);
@@ -79,6 +128,9 @@ export default function AppointmentBoard({ audience }: { audience: Audience }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [formVersion, setFormVersion] = useState(0);
+  const [calendarRevision, setCalendarRevision] = useState(0);
+  const [pendingCancel, setPendingCancel] = useState<Appointment>();
+  const cancellation = useRef<HTMLDialogElement>(null);
   const [filters, setFilters] = useState(emptyFilters);
   const admin = audience === 'admin';
   const doctor = audience === 'doctor';
@@ -86,14 +138,16 @@ export default function AppointmentBoard({ audience }: { audience: Audience }) {
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const load = doctor ? appointmentsService.doctorAgenda(filters, controller.signal) : appointmentsService.list(controller.signal);
+      const load = doctor ? appointmentsService.doctorAgenda(filters, controller.signal)
+        : admin && accountFilter ? appointmentsService.adminAgenda(accountFilter, controller.signal)
+        : appointmentsService.list(controller.signal);
       void load
         .then(result => { if (!controller.signal.aborted) { setItems(result); setError(''); } })
         .catch(problem => { if (!controller.signal.aborted) { setItems([]); setError(problemText(problem)); } })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, doctor && filters.search ? 250 : 0);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [doctor, filters]);
+  }, [accountFilter, admin, doctor, filters]);
 
   function filterBy(next: AgendaFilters) {
     if (next.date === filters.date && next.search === filters.search && next.status === filters.status) return;
@@ -113,18 +167,19 @@ export default function AppointmentBoard({ audience }: { audience: Audience }) {
       setNotice(success);
       if (id === 'create') setFormVersion(version => version + 1);
     } catch (problem) { setError(problemText(problem)); }
-    finally { setAction(null); }
+    finally { setAction(null); setCalendarRevision(value => value + 1); }
   }
 
-  function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void apply('create', () => appointmentsService.create({
-      doctorId: String(form.get('doctorId')),
-      patientId: String(form.get('patientId')),
-      reason: String(form.get('reason')),
-      startsAt: slot(form),
-    }), 'Cita agendada.');
+  function askCancellation(item: Appointment) {
+    setPendingCancel(item);
+    cancellation.current?.showModal();
+  }
+
+  function confirmCancellation() {
+    if (!pendingCancel || action) return;
+    const { id } = pendingCancel;
+    cancellation.current?.close();
+    void apply(id, () => admin ? appointmentsService.cancel(id) : appointmentsService.cancelMine(id), 'Cita cancelada.');
   }
 
   const now = Date.now();
@@ -156,25 +211,16 @@ export default function AppointmentBoard({ audience }: { audience: Audience }) {
           </Link>
         )}
         {admin && upcoming && !inProgress && (edit === item.id ? (
-          <form className={styles.fields} onSubmit={event => {
-            event.preventDefault();
-            const startsAt = slot(new FormData(event.currentTarget));
-            void apply(item.id, () => appointmentsService.reschedule(item.id, startsAt), 'Cita reprogramada.');
-          }}>
-            <TimeFields />
-            <div className={styles.actions}>
-              <button className={styles.button} disabled={!!action}>Guardar nuevo turno</button>
-              <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setEdit(null)} disabled={!!action}>Volver</button>
-            </div>
-          </form>
+          <AdminAppointmentForm appointment={item} busy={!!action} revision={calendarRevision} onDismiss={() => setEdit(null)}
+            onSave={({ startsAt }) => void apply(item.id, () => appointmentsService.reschedule(item.id, startsAt), 'Cita reprogramada.')} />
         ) : (
           <div className={styles.actions}>
             <button className={`${styles.button} ${styles.secondary}`} type="button" disabled={!!action} onClick={() => setEdit(item.id)}>Reprogramar</button>
-            <button className={`${styles.button} ${styles.secondary}`} type="button" disabled={!!action} onClick={() => {
-              if (window.confirm('¿Cancelar esta cita?')) void apply(item.id, () => appointmentsService.cancel(item.id), 'Cita cancelada.');
-            }}>Cancelar cita</button>
+            <button className={`${styles.button} ${styles.secondary}`} type="button" disabled={!!action} onClick={() => askCancellation(item)}>Cancelar cita</button>
           </div>
         ))}
+        {audience === 'patient' && upcoming && !item.startedAt && <button className={`${styles.button} ${styles.secondary}`}
+          type="button" disabled={!!action} onClick={() => askCancellation(item)}>Cancelar cita</button>}
       </li>
     );
   }
@@ -185,6 +231,7 @@ export default function AppointmentBoard({ audience }: { audience: Audience }) {
         <h1>{admin ? 'Agenda de la IPS' : audience === 'doctor' ? 'Mi agenda' : 'Mis citas'}</h1>
         <p>{admin ? 'Registra y organiza turnos de 30 minutos.' : audience === 'doctor' ? 'Consulta los turnos que tienes asignados.' : 'Elige tu médico y reserva una cita en un turno disponible.'} Horarios de Bogotá.</p>
       </header>
+      {admin && accountFilter && <Link className={`${styles.button} ${styles.secondary}`} href="/dashboard/admin/appointments">Ver agenda completa</Link>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       {error && <p className={`${styles.notice} ${styles.error}`} role="alert">{error}</p>}
       {doctor && <section className={styles.card} aria-label="Filtros de agenda">
@@ -206,19 +253,23 @@ export default function AppointmentBoard({ audience }: { audience: Audience }) {
           <button className={`${styles.button} ${styles.secondary}`} onClick={() => filterBy(emptyFilters)}>Limpiar filtros</button>
         </div>
       </section>}
-      {audience === 'patient' && <PatientBooking onBooked={appointment => {
+      {audience === 'patient' && <PatientBooking calendarRevision={calendarRevision} onBooked={appointment => {
         setItems(previous => [...previous.filter(item => item.id !== appointment.id), appointment]);
         setNotice('Tu cita quedó agendada. Puedes verla en Próximas citas.');
       }} />}
-      {admin && (
-        <form className={styles.card} key={formVersion} onSubmit={create}>
-          <h2>Nueva cita</h2>
-          <div className={styles.split}><PersonPicker doctor={false} /><PersonPicker doctor /></div>
-          <TimeFields />
-          <label className={styles.field}>Motivo de la cita<input name="reason" maxLength={200} required placeholder="Ej. Consulta de control" /></label>
-          <button className={styles.button} disabled={!!action || loading}>{action === 'create' ? 'Agendando…' : 'Agendar cita'}</button>
-        </form>
-      )}
+      {admin && !accountFilter && <AdminAppointmentForm key={formVersion} busy={!!action || loading} revision={calendarRevision}
+        onSave={input => void apply('create', () => appointmentsService.create(input), 'Cita agendada.')} />}
+      {(admin || audience === 'patient') && <dialog ref={cancellation} className={styles.confirmDialog}
+        aria-labelledby="cancel-appointment-title" onClose={() => setPendingCancel(undefined)}>
+        <div className={styles.modal}>
+          <h2 id="cancel-appointment-title">Cancelar la cita</h2>
+          {pendingCancel && <p>{bogota.format(new Date(pendingCancel.startsAt))} · {admin ? pendingCancel.patient.fullName : pendingCancel.doctor.fullName}</p>}
+          <div className={styles.modalActions}>
+            <button className={`${styles.button} ${styles.secondary}`} onClick={() => cancellation.current?.close()}>Conservar cita</button>
+            <button className={styles.button} disabled={!!action} onClick={confirmCancellation}>Confirmar cancelación</button>
+          </div>
+        </div>
+      </dialog>}
       {loading ? <p className={styles.muted} role="status">Cargando citas…</p> : (
         <div className={styles.cards}>
           <section className={styles.card}><h2>Próximas citas</h2>

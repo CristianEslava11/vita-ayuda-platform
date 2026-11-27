@@ -82,10 +82,32 @@ model Doctor {
   specialty           Specialty @relation(fields: [specialtyId], references: [id])
   appointments        Appointment[]
   alertReceipts       DoctorAlertReceipt[]
+  workingPeriods      DoctorWorkingPeriod[]
+  blockedDates        DoctorBlockedDate[]
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   @@map("doctors")
+}
+
+model DoctorWorkingPeriod {
+  doctorId    String @map("doctor_id")
+  weekday     Int
+  startMinute Int    @map("start_minute")
+  endMinute   Int    @map("end_minute")
+  doctor      Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@id([doctorId, weekday, startMinute])
+  @@map("doctor_working_periods")
+}
+
+model DoctorBlockedDate {
+  doctorId String   @map("doctor_id")
+  date     DateTime @db.Date
+  doctor   Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@id([doctorId, date])
+  @@map("doctor_blocked_dates")
 }
 
 model VitalSignType {

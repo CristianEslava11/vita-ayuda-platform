@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { CARE_WINDOW_MS, CHRONIC_CONDITIONS } from '@vita-ayuda/shared';
-import { activePatient, careCutoff, clinicalAppointments, doctorAppointments } from '../../../prisma/doctor-patient-access';
+import { activeDoctor, activePatient, careCutoff, clinicalAppointments, doctorAppointments } from '../../../prisma/doctor-patient-access';
+import { lockAppointmentParticipants } from '../../../prisma/appointment-lock';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { FOLLOW_UP_MS, type CareRepository, type Completion, type NoteInput, type StartResult } from '../domain/care.repository';
 
@@ -24,7 +25,7 @@ function presentNote({ appointment, diseases, ...note }: Prisma.ClinicalNoteGetP
 const patientIdentity = { id: true, nombres: true, apellidos: true } as const;
 const recentMeasurementCutoff = (now: Date) => new Date(now.getTime() - 30 * 86400000);
 function assignedTo(id: string, doctorUserId: string): Prisma.AppointmentWhereInput {
-  return { id, doctor: { userId: doctorUserId }, patient: activePatient };
+  return { id, doctor: { ...activeDoctor, userId: doctorUserId }, patient: activePatient };
 }
 
 function consultationIsOpen(startedAt: Date | null, now: Date) {
@@ -165,20 +166,21 @@ export class PrismaCareRepository implements CareRepository {
   }
 
   async start(appointmentId: string, doctorUserId: string, now: Date): Promise<StartResult> {
-    const db = this.prisma.client;
     const assigned = assignedTo(appointmentId, doctorUserId);
-    const updated = await db.appointment.updateMany({
-      where: { ...assigned, status: 'SCHEDULED', startedAt: null, startsAt: { gte: careCutoff(now) } },
-      data: { startedAt: now },
+    return this.prisma.client.$transaction(async tx => {
+      const participants = await tx.appointment.findFirst({ where: assigned, select: { doctorId: true, patientId: true } });
+      if (!participants) return 'not-found';
+      await lockAppointmentParticipants(tx, participants.doctorId, participants.patientId);
+      const startedAt = new Date(Math.max(Date.now(), now.getTime()));
+      const updated = await tx.appointment.updateMany({
+        where: { ...assigned, status: 'SCHEDULED', startedAt: null, startsAt: { gte: careCutoff(startedAt) } },
+        data: { startedAt },
+      });
+      if (updated.count) return 'started';
+      const appointment = await tx.appointment.findFirst({ where: assigned, select: { status: true, startedAt: true } });
+      if (!appointment) return 'not-found';
+      return appointment.status === 'SCHEDULED' && consultationIsOpen(appointment.startedAt, startedAt) ? 'started' : 'closed';
     });
-    if (updated.count) return 'started';
-
-    const appointment = await db.appointment.findFirst({ where: assigned, select: { status: true, startedAt: true } });
-    if (!appointment) return 'not-found';
-    // Repeated clicks reuse the first recorded start.
-    return appointment.status === 'SCHEDULED' && appointment.startedAt && appointment.startedAt >= careCutoff(now)
-      ? 'started'
-      : 'closed';
   }
 
   complete(appointmentId: string, doctorUserId: string, input: NoteInput, now: Date): Promise<Completion> {

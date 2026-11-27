@@ -8,7 +8,7 @@ const todayInBogota = () => new Date(Date.now() - 5 * 3600000).toISOString().sli
 const clock = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hour12: false });
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'No pudimos completar la reserva.';
 
-export default function PatientBooking({ onBooked }: { onBooked: (appointment: Appointment) => void }) {
+export default function PatientBooking({ onBooked, calendarRevision }: { onBooked: (appointment: Appointment) => void; calendarRevision: number }) {
   const [search, setSearch] = useState('');
   const [catalog, setCatalog] = useState<{ search: string; doctors: BookingDoctor[] }>();
   const [doctorId, setDoctorId] = useState('');
@@ -43,7 +43,7 @@ export default function PatientBooking({ onBooked }: { onBooked: (appointment: A
       .catch(error => { if (!controller.signal.aborted) { setAvailability(undefined); setSlotsError(errorText(error)); } })
       .finally(() => { if (!controller.signal.aborted) setLoadingSlots(false); });
     return () => controller.abort();
-  }, [doctorId, date, revision]);
+  }, [doctorId, date, revision, calendarRevision]);
 
   const doctors = catalog?.search === search ? catalog.doctors : [];
   const ready = !loadingSlots && availability?.doctor.id === doctorId && availability.date === date && !slotsError;

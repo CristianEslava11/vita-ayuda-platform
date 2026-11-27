@@ -64,6 +64,7 @@ const doctorNav: NavSection[] = [
 const adminNav: NavSection[] = [
   { section: 'Gestión', items: [
     { label: 'Altas de cuenta', icon: UsersIcon, href: '/dashboard/admin' },
+    { label: 'Gestión de cuentas', icon: UsersIcon, href: '/dashboard/admin/accounts' },
     { label: 'Agenda de la IPS', icon: CalendarIcon, href: '/dashboard/admin/appointments' },
     { label: 'Reglas de demostración', icon: SettingsIcon, href: '/dashboard/admin/rules' },
   ] },

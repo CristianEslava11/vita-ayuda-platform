@@ -1,5 +1,5 @@
-import { Transform } from 'class-transformer';
-import { IsIn, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AppointmentFilters } from '../domain/appointment.repository';
 
 export class AppointmentTimeDto {
@@ -25,10 +25,29 @@ export class BookingDoctorsQueryDto {
   @IsString() @MaxLength(100) search?: string;
 }
 
-export class AvailabilityQueryDto {
-  @IsUUID('4') doctorId!: string;
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Usa una fecha con formato AAAA-MM-DD.' })
+export class ScheduleDateDto {
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/, { message: 'Usa una fecha con formato AAAA-MM-DD.' })
   @IsISO8601({ strict: true }) date!: string;
+}
+
+export class AvailabilityQueryDto extends ScheduleDateDto {
+  @IsUUID('4') doctorId!: string;
+}
+
+export class AdminAvailabilityQueryDto extends AvailabilityQueryDto {
+  @IsUUID('4') patientId!: string;
+}
+
+class WorkingPeriodDto {
+  @IsInt() weekday!: number;
+  @IsInt() startMinute!: number;
+  @IsInt() endMinute!: number;
+}
+
+export class WorkingScheduleDto {
+  @IsArray() @ArrayMaxSize(7 * 48) @IsObject({ each: true })
+  @ValidateNested({ each: true }) @Type(() => WorkingPeriodDto)
+  periods!: WorkingPeriodDto[];
 }
 
 export class AgendaQueryDto extends BookingDoctorsQueryDto implements AppointmentFilters {
@@ -36,4 +55,6 @@ export class AgendaQueryDto extends BookingDoctorsQueryDto implements Appointmen
   @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) date?: string;
 
   @IsOptional() @IsIn(['SCHEDULED', 'CANCELLED', 'COMPLETED']) status?: AppointmentFilters['status'];
+  @IsOptional() @IsUUID('4') doctorId?: string;
+  @IsOptional() @IsUUID('4') patientId?: string;
 }

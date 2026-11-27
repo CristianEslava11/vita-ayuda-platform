@@ -6,6 +6,11 @@ export const activePatient = {
   user: { activo: true, userRoles: { some: { role: { nombre: 'PATIENT' } }, every: { role: { nombre: 'PATIENT' } } } },
 } satisfies Prisma.PatientWhereInput;
 
+export const activeDoctor = {
+  activo: true,
+  user: { activo: true, userRoles: { some: { role: { nombre: 'DOCTOR' } }, every: { role: { nombre: 'DOCTOR' } } } },
+} satisfies Prisma.DoctorWhereInput;
+
 export const careCutoff = (now: Date) => new Date(now.getTime() - CARE_WINDOW_MS);
 
 export function doctorAppointments(doctorUserId: string): Prisma.AppointmentWhereInput {

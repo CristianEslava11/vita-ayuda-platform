@@ -58,6 +58,81 @@ test('roles, altas, agenda, atención, seguimiento y avisos', { timeout: 120000 
     const doc = await login(email('doctor'), 'DOCTOR');
     const othDoc = await login(email('other-doctor'), 'DOCTOR');
 
+    const doctorSchedule = '/appointments/doctor-schedules/' + doctor.id;
+    const otherSchedule = '/appointments/doctor-schedules/' + otherDoctor.id;
+    const adminDoctor = '/administration/accounts/DOCTOR/' + doctor.id;
+    const adminPatient = '/administration/accounts/PATIENT/' + patient.id;
+    const adminOther = '/administration/accounts/PATIENT/' + otherPatient.id;
+    const adminOtherDoctor = '/administration/accounts/DOCTOR/' + otherDoctor.id;
+    const patchStatus = (path, active, cookie = admin) => expect(path + '/status', 200, bodyWith(cookie, { active }, 'PATCH'));
+    const allDay = Array.from({ length: 7 }, (_, day) => ({ weekday: day + 1, startMinute: 0, endMinute: 1440 }));
+    const daysAhead = Array.from({ length: 7 }, (_, day) => new Date(Date.now() + (day + 7) * 86400000).toISOString().slice(0, 10));
+    const weekend = daysAhead.find(date => new Date(date).getUTCDay() === 6);
+    const monday = daysAhead.find(date => new Date(date).getUTCDay() === 1);
+    const availabilityPath = (id, date) => '/appointments/availability?doctorId=' + id + '&date=' + date;
+    const defaultSchedule = (await expect(doctorSchedule, 200, { cookie: admin })).data;
+    assert.deepEqual(defaultSchedule.periods, allDay.slice(0, 5).map(period => ({ ...period, startMinute: 480, endMinute: 1020 })));
+    await expect(doctorSchedule, 403, { cookie: doc });
+    await expect(doctorSchedule + '/periods', 403, bodyWith(pat, { periods: allDay }, 'PUT'));
+    await expect(doctorSchedule + '/periods', 400, bodyWith(admin, { periods: [allDay[0], { ...allDay[0], startMinute: 30 }] }, 'PUT'));
+    await expect(doctorSchedule + '/periods', 400, bodyWith(admin, { periods: [null] }, 'PUT'));
+    await expect(doctorSchedule + '/periods', 400, bodyWith(admin, { periods: [{ ...allDay[0], startMinute: 15 }] }, 'PUT'));
+    assert.deepEqual((await expect(availabilityPath(doctor.id, weekend), 200, { cookie: pat })).data.slots, []);
+    const mondaySlots = (await expect(availabilityPath(doctor.id, monday), 200, { cookie: pat })).data.slots;
+    assert.equal(mondaySlots.length, 18);
+    assert.equal(mondaySlots[0], monday + 'T13:00:00.000Z');
+    assert.equal(mondaySlots.at(-1), monday + 'T21:30:00.000Z');
+    const outside = { doctorId: doctor.id, startsAt: monday + 'T17:00:00-05:00', reason: 'Fuera de la jornada' };
+    await expect('/appointments/mine', 409, bodyWith(pat, outside));
+    await expect('/appointments', 409, bodyWith(admin, { ...outside, patientId: patient.id }));
+    const adminAvailability = '/appointments/admin-availability?doctorId=' + doctor.id + '&patientId=' + patient.id + '&date=' + monday;
+    assert.deepEqual((await expect(adminAvailability, 200, { cookie: admin })).data.slots, mondaySlots);
+    await expect(adminAvailability, 403, { cookie: pat });
+
+    const blockedDates = doctorSchedule + '/blocked-dates';
+    await expect(blockedDates, 400, bodyWith(admin, { date: '2026-02-30' }));
+    const blockedSchedule = (await expect(blockedDates, 201, bodyWith(admin, { date: monday }))).data;
+    assert.deepEqual(blockedSchedule.blockedDates, [monday]);
+    assert.deepEqual((await expect(availabilityPath(doctor.id, monday), 200, { cookie: pat })).data.slots, []);
+    const blockedSlot = { ...outside, startsAt: mondaySlots[0] };
+    await expect('/appointments/mine', 409, bodyWith(pat, blockedSlot));
+    await expect(blockedDates + '?date=' + monday, 200, { method: 'DELETE', cookie: admin });
+    assert.deepEqual((await expect(availabilityPath(doctor.id, monday), 200, { cookie: pat })).data.slots, mondaySlots);
+    const splitMonday = [
+      { weekday: 1, startMinute: 480, endMinute: 540 }, { weekday: 1, startMinute: 600, endMinute: 630 },
+    ];
+    await expect(doctorSchedule + '/periods', 200, bodyWith(admin, { periods: splitMonday }, 'PUT'));
+    assert.deepEqual((await expect(availabilityPath(doctor.id, monday), 200, { cookie: pat })).data.slots, [
+      monday + 'T13:00:00.000Z', monday + 'T13:30:00.000Z', monday + 'T15:00:00.000Z',
+    ]);
+    await expect(doctorSchedule + '/periods', 200, bodyWith(admin, { periods: allDay }, 'PUT'));
+    await expect(otherSchedule + '/periods', 200, bodyWith(admin, { periods: allDay }, 'PUT'));
+
+    await expect(adminDoctor, 403, { cookie: othDoc });
+    await expect('/administration/accounts/ADMIN/' + doctor.id, 400, { cookie: admin });
+    const { password: ignoredPassword, ...editablePatient } = patientInput;
+    const patientEdit = { ...editablePatient, telefono: '3000000000' };
+    const updated = (await expect('/administration/patients/' + patient.id, 200, bodyWith(admin, patientEdit, 'PATCH'))).data;
+    assert.equal(updated.account.telefono, patientEdit.telefono);
+    await expect('/administration/patients/' + patient.id, 409, bodyWith(admin, { ...patientEdit, email: email('other-patient'), nombres: 'Colisión' }, 'PATCH'));
+    assert.equal((await expect(adminPatient, 200, { cookie: admin })).data.account.nombres, editablePatient.nombres);
+    const doctorEdit = { email: email('doctor'), nombres: 'Prueba', apellidos: 'doctor', registroProfesional: prefix + '-1-editado', specialtyId };
+    assert.equal((await expect('/administration/doctors/' + doctor.id, 200, bodyWith(admin, doctorEdit, 'PATCH'))).data.account.registroProfesional, doctorEdit.registroProfesional);
+    await expect('/administration/doctors/' + doctor.id, 400, bodyWith(admin, { ...doctorEdit, specialtyId: randomUUID() }, 'PATCH'));
+    await expect(adminOther + '/status', 403, bodyWith(othPat, { active: false }, 'PATCH'));
+    assert.equal((await patchStatus(adminOther, false)).data.account.active, false);
+    await expect('/patients/me', 401, { cookie: othPat });
+    await expect('/auth/login', 401, { method: 'POST', body: { email: email('other-patient'), password } });
+    const inactivePatients = (await expect('/administration/accounts?role=PATIENT&status=inactive&search=' + prefix, 200, { cookie: admin })).data;
+    assert.deepEqual(inactivePatients.map(item => item.id), [otherPatient.id]);
+    assert.equal((await patchStatus(adminOther, true)).data.account.active, true);
+    await expect('/patients/me', 200, { cookie: othPat });
+    await patchStatus(adminOtherDoctor, false);
+    await expect('/appointments', 401, { cookie: othDoc });
+    assert.ok(!(await expect('/appointments/doctors', 200, { cookie: pat })).data.some(item => item.id === otherDoctor.id));
+    await patchStatus(adminOtherDoctor, true);
+    await expect('/appointments', 200, { cookie: othDoc });
+
     assert.equal((await expect('/patients/me', 200, { cookie: pat })).data.id, patient.id);
     await expect('/patients/me', 403, { cookie: doc });
     await expect('/vital-signs/types', 403, { cookie: admin });
@@ -92,6 +167,18 @@ test('roles, altas, agenda, atención, seguimiento y avisos', { timeout: 120000 
     }
     assert.deepEqual(concurrent.map(response => response.status).sort(), [201, 409]);
     const appointmentId = appointments[0];
+    const ownCancel = id => '/appointments/mine/' + id + '/cancel';
+    const startDay = new Date(Date.parse(start) - 5 * 3600000).toISOString().slice(0, 10);
+    await expect(blockedDates, 409, bodyWith(admin, { date: startDay }));
+    await expect(doctorSchedule + '/periods', 409, bodyWith(admin, { periods: [] }, 'PUT'));
+    await expect(doctorSchedule + '/blocked-dates', 201, bodyWith(admin, { date: monday }));
+    await expect('/appointments/' + appointmentId + '/reschedule', 409, bodyWith(admin, { startsAt: mondaySlots[0] }, 'PATCH'));
+    await expect(blockedDates + '?date=' + monday, 200, { method: 'DELETE', cookie: admin });
+    assert.equal((await expect(adminDoctor, 200, { cookie: admin })).data.pending[0].id, appointmentId);
+    assert.deepEqual((await expect('/appointments?doctorId=' + doctor.id, 200, { cookie: admin })).data.map(item => item.id), [appointmentId]);
+    assert.deepEqual((await expect('/appointments?patientId=' + otherPatient.id, 200, { cookie: admin })).data, []);
+    await expect(adminDoctor + '/status', 409, bodyWith(admin, { active: false }, 'PATCH'));
+    await expect(adminPatient + '/status', 409, bodyWith(admin, { active: false }, 'PATCH'));
     await expect('/appointments', 409, bodyWith(admin, { ...payload, patientId: otherPatient.id }));
     await expect('/appointments', 409, bodyWith(admin, { ...payload, doctorId: otherDoctor.id }));
     assert.equal((await expect('/appointments', 200, { cookie: pat })).data[0].id, appointmentId);
@@ -144,6 +231,7 @@ test('roles, altas, agenda, atención, seguimiento y avisos', { timeout: 120000 
     const starts = await Promise.all([0, 1].map(() => expect(care + '/start', 201, { method: 'POST', cookie: doc })));
     const initialContext = starts[0].data;
     assert.equal(initialContext.state, 'open');
+    await expect(ownCancel(appointmentId), 409, { method: 'PATCH', cookie: pat });
     assert.ok(Date.parse(initialContext.startedAt) < Date.parse(initialContext.startsAt));
     assert.equal(initialContext.startedAt, starts[1].data.startedAt);
     assert.equal((await expect(care, 200, { cookie: doc })).data.startedAt, initialContext.startedAt);
@@ -377,12 +465,17 @@ test('roles, altas, agenda, atención, seguimiento y avisos', { timeout: 120000 
     assert.ok((await expect('/appointments', 200, { cookie: pat })).data.some(item => item.id === self.id));
     await expect('/appointments/' + self.id, 404, { cookie: othPat });
     await expect('/appointments/' + self.id + '/reschedule', 403, bodyWith(pat, { startsAt: free.slots[0] }, 'PATCH'));
+    await expect(ownCancel(self.id), 404, { method: 'PATCH', cookie: othPat });
+    await expect(ownCancel(self.id), 403, { method: 'PATCH', cookie: doc });
+    await expect(ownCancel(appointmentId), 409, { method: 'PATCH', cookie: pat });
+    await expect(ownCancel(reopened.id), 409, { method: 'PATCH', cookie: pat });
     const sameSlot = self.startsAt;
     assert.equal((await expect(available(), 200, { cookie: othPat })).data.slots.includes(sameSlot), false);
     assert.equal((await expect(available(otherDoctor.id), 200, { cookie: pat })).data.slots.includes(sameSlot), false);
     await expect('/appointments/mine', 409, bodyWith(othPat, selfPayload));
     await expect('/appointments/mine', 409, bodyWith(pat, { ...selfPayload, doctorId: otherDoctor.id }));
-    await expect('/appointments/' + self.id + '/cancel', 200, { method: 'PATCH', cookie: admin });
+    assert.equal((await expect(ownCancel(self.id), 200, { method: 'PATCH', cookie: pat })).data.status, 'CANCELLED');
+    await expect(ownCancel(self.id), 409, { method: 'PATCH', cookie: pat });
     assert.equal((await expect(available(), 200, { cookie: othPat })).data.slots.includes(sameSlot), true);
 
     // Both users saw a free slot, but the database admits only one booking.
@@ -406,6 +499,25 @@ test('roles, altas, agenda, atención, seguimiento y avisos', { timeout: 120000 
       const value = await response.json();
       if (response.status === 201) appointments.push(value.data.id);
     }
+
+    const raceDate = new Date(currentSlot + 20 * 86400000).toISOString().slice(0, 10);
+    const [blockRace, bookingRace] = await Promise.all([
+      call(blockedDates, bodyWith(admin, { date: raceDate })),
+      call('/appointments/mine', bodyWith(pat, { ...selfPayload, startsAt: raceDate + 'T08:00:00-05:00' })),
+    ]);
+    if (bookingRace.status === 201) appointments.push((await bookingRace.json()).data.id);
+    assert.deepEqual([blockRace.status, bookingRace.status].sort(), [201, 409]);
+
+    const startOrCancel = (await expect('/appointments/mine', 201, bodyWith(pat, {
+      ...selfPayload, startsAt: raceDate + 'T09:00:00-05:00', doctorId: otherDoctor.id,
+    }))).data;
+    appointments.push(startOrCancel.id);
+    const [started, canceled] = await Promise.all([
+      call('/care/appointments/' + startOrCancel.id + '/start', { method: 'POST', cookie: othDoc }),
+      call(ownCancel(startOrCancel.id), { method: 'PATCH', cookie: pat }),
+    ]);
+    if (started.status === 201) assert.equal(canceled.status, 409);
+    else assert.deepEqual([started.status, canceled.status], [409, 200]);
   } finally {
     try {
       const ids = { in: appointments };

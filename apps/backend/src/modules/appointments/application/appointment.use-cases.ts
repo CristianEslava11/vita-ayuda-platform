@@ -1,8 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { APPOINTMENT_REPOSITORY, type AppointmentActor, type AppointmentFilters, type AppointmentRepository, type AppointmentWrite } from '../domain/appointment.repository';
+import { APPOINTMENT_REPOSITORY, type AppointmentActor, type AppointmentFilters, type AppointmentRepository, type AppointmentWrite, type ScheduleWrite } from '../domain/appointment.repository';
 import type { CreateAppointmentDto, PatientAppointmentDto } from './appointment.dto';
-
-const SLOT_MS = 30 * 60 * 1000;
+import { bogotaDate, SLOT_MS, validWorkingPeriods, type WorkingPeriod } from '../domain/availability';
 
 function futureSlot(raw: string, now: Date) {
   const value = new Date(raw);
@@ -20,6 +19,7 @@ function unwrap(outcome: AppointmentWrite) {
     case 'unavailable': throw new BadRequestException('Selecciona un paciente y un médico con cuentas activas.');
     case 'closed': throw new ConflictException('Solo puedes cambiar citas futuras y programadas sin una consulta activa.');
     case 'collision': throw new ConflictException('El médico o el paciente ya tiene una cita en ese turno.');
+    case 'out-of-hours': throw new ConflictException('El turno está fuera del horario disponible del médico.');
   }
 }
 
@@ -34,9 +34,43 @@ export class AppointmentUseCases {
 
   async availability(actor: AppointmentActor, doctorId: string, date: string) {
     this.requirePatient(actor);
-    const availability = await this.appointments.availability(actor.id, doctorId, date, new Date());
+    const availability = await this.appointments.availability({ userId: actor.id }, doctorId, date, new Date());
     if (!availability) throw new NotFoundException('El médico o el perfil del paciente no están disponibles.');
     return availability;
+  }
+
+  async adminAvailability(actor: AppointmentActor, patientId: string, doctorId: string, date: string) {
+    this.requireAdmin(actor);
+    const result = await this.appointments.availability({ id: patientId }, doctorId, date, new Date());
+    if (!result) throw new NotFoundException('El médico o el perfil del paciente no están disponibles.');
+    return result;
+  }
+
+  async doctorSchedule(actor: AppointmentActor, doctorId: string) {
+    this.requireAdmin(actor);
+    const result = await this.appointments.doctorSchedule(doctorId, bogotaDate(new Date()));
+    if (!result) throw new NotFoundException('Médico no encontrado.');
+    return result;
+  }
+
+  async setWorkingPeriods(actor: AppointmentActor, doctorId: string, periods: WorkingPeriod[]) {
+    this.requireAdmin(actor);
+    if (!validWorkingPeriods(periods)) throw new BadRequestException('Usa intervalos de media hora dentro del día, sin cruces.');
+    this.checkScheduleWrite(await this.appointments.setWorkingPeriods(doctorId, periods, new Date()));
+    return this.doctorSchedule(actor, doctorId);
+  }
+
+  async setBlockedDate(actor: AppointmentActor, doctorId: string, date: string, blocked: boolean) {
+    this.requireAdmin(actor);
+    const now = new Date();
+    if (blocked && date < bogotaDate(now)) throw new BadRequestException('Selecciona hoy o una fecha futura.');
+    this.checkScheduleWrite(await this.appointments.setBlockedDate(doctorId, date, blocked, now));
+    return this.doctorSchedule(actor, doctorId);
+  }
+
+  private checkScheduleWrite(result: ScheduleWrite) {
+    if (result === 'missing') throw new NotFoundException('Médico no encontrado.');
+    if (result === 'appointments') throw new ConflictException('Hay citas futuras o en atención que quedarían fuera de disponibilidad. Resuélvelas en la agenda antes de guardar.');
   }
 
   async createForPatient(actor: AppointmentActor, dto: PatientAppointmentDto) {
@@ -46,8 +80,10 @@ export class AppointmentUseCases {
     return unwrap(await this.appointments.createForPatient({ doctorId: dto.doctorId, reason: dto.reason, startsAt }, actor.id));
   }
 
-  list(actor: AppointmentActor, filters: AppointmentFilters) {
-    return this.appointments.list(actor, actor.roleName === 'DOCTOR' ? filters : undefined);
+  list(actor: AppointmentActor, { date, search, status, doctorId, patientId }: AppointmentFilters) {
+    if (actor.roleName === 'ADMIN') return this.appointments.list(actor, { doctorId, patientId });
+    if (actor.roleName === 'DOCTOR') return this.appointments.list(actor, { date, search, status });
+    return this.appointments.list(actor);
   }
 
   async find(actor: AppointmentActor, id: string) {
@@ -71,6 +107,13 @@ export class AppointmentUseCases {
   async cancel(actor: AppointmentActor, id: string) {
     this.requireAdmin(actor);
     return unwrap(await this.appointments.cancel(id, new Date()));
+  }
+
+  async cancelForPatient(actor: AppointmentActor, id: string) {
+    this.requirePatient(actor);
+    const result = await this.appointments.cancel(id, new Date(), actor.id);
+    if (result.result === 'closed') throw new ConflictException('Solo puedes cancelar citas propias futuras y que aún no han iniciado.');
+    return unwrap(result);
   }
 
   private requireAdmin(actor: AppointmentActor) {
