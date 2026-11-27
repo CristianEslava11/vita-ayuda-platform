@@ -3,13 +3,19 @@
   margin-bottom: 2rem;
   border: 1px solid var(--slate-200);
   border-top: 3px solid var(--agave-500);
+  border-radius: 20px;
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: box-shadow var(--transition-normal), transform var(--transition-normal);
 }
+
+.card:hover { box-shadow: var(--shadow-md); }
 
 .header {
   padding: 1.25rem 1.5rem;
   border-bottom: 1px solid var(--slate-200);
-  background: var(--slate-50);
+  background: linear-gradient(110deg, var(--alabaster-100), var(--surface));
 }
 
 .title {
@@ -43,7 +49,7 @@
   flex-shrink: 0;
   width: 64px;
   height: 64px;
-  border-radius: var(--radius-xl);
+  border-radius: 18px;
   border: 1px solid var(--agave-200);
   background: var(--agave-100);
   color: var(--agave-700);
@@ -85,8 +91,14 @@
   min-width: 0;
   padding: 1rem;
   border: 1px solid var(--slate-200);
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   background: var(--alabaster-50);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.detail:hover {
+  border-color: var(--agave-200);
+  background: var(--agave-50);
 }
 
 .label {
@@ -124,7 +136,7 @@
   margin-top: 1.25rem;
   padding: 0.6rem 0.85rem;
   border: 1px solid var(--agave-200);
-  border-radius: var(--radius-md);
+  border-radius: 11px;
   background: var(--agave-50);
   color: var(--agave-700);
   font-size: 0.85rem;
@@ -138,4 +150,11 @@
   .details, .compact .details { grid-template-columns: 1fr; }
   .header, .body { padding: 1.25rem; }
   .name { font-size: 1.1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .detail {
+    transition-duration: 0.01ms !important;
+  }
 }

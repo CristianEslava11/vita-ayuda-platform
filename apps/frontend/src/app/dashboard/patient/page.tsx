@@ -15,6 +15,7 @@ import {
   FileTextIcon,
   MessageCircleIcon,
   ChevronRightIcon,
+  TrendingUpIcon,
 } from '@/components/ui/icons';
 import PatientProfileCard from '@/components/patient/PatientProfileCard';
 import styles from './patient.module.css';
@@ -206,7 +207,7 @@ export default function PatientDashboard() {
       <div className={styles.cardsGrid}>
         <section className={styles.card}>
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Indicador Vital</h2>
+            <h2 className={styles.cardTitle}><HeartPulseIcon size={17} />Indicador Vital</h2>
             <span className={styles.cardBadge}>{activeField?.label || 'Sin datos'}</span>
           </div>
           <div className={styles.cardBody}>
@@ -277,7 +278,7 @@ export default function PatientDashboard() {
 
         <section className={styles.card} style={{ display: 'flex', flexDirection: 'column' }}>
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Tendencia de Signos Vitales</h2>
+            <h2 className={styles.cardTitle}><TrendingUpIcon size={17} />Tendencia de Signos Vitales</h2>
             <span className={styles.cardBadge}>{activeCount} {activeCount === 1 ? 'medición' : 'mediciones'}</span>
           </div>
           <div className={styles.cardBody} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -345,7 +346,7 @@ export default function PatientDashboard() {
 
         <section className={styles.card}>
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Mi Seguimiento Clínico</h2>
+            <h2 className={styles.cardTitle}><ClipboardListIcon size={17} />Mi Seguimiento Clínico</h2>
             <span className={styles.cardBadge}>{conditions.length ? `${conditions.length} ${conditions.length === 1 ? 'condición' : 'condiciones'}` : 'Pendiente'}</span>
           </div>
           <div className={styles.cardBody}>

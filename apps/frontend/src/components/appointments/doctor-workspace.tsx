@@ -6,6 +6,7 @@ import { CARE_WINDOW_MS } from '@vita-ayuda/shared';
 import PatientVitalsChart from '@/components/ui/charts/PatientVitalsChart';
 import { appointmentsService } from '@/services/appointments.service';
 import { careService, type DoctorPatientDetail } from '@/services/care.service';
+import { CalendarIcon, StethoscopeIcon, UsersIcon } from '@/components/ui/icons';
 import { NoteDetails } from './care-workspace';
 import { Notice, bogotaDay, searchText, showDate, useWorkspaceData } from './workspace-data';
 import styles from './workspace.module.css';
@@ -26,12 +27,12 @@ export function DoctorDashboard() {
   const current = inProgress ?? next;
 
   return <div className={styles.workspace}>
-    <header className={styles.heading}><h1>Panel médico</h1><p>Resumen de tu agenda y pacientes.</p></header>
+    <header className={styles.heading}><h1 className={styles.headingTitle}><span className={styles.headingIcon} aria-hidden="true"><StethoscopeIcon size={20} /></span>Panel médico</h1><p>Resumen de tu agenda y pacientes.</p></header>
     {agendaError && <Notice error>{agendaError}</Notice>}
     {patientsError && <Notice error>{patientsError}</Notice>}
     <div className={styles.cards}>
       <section className={styles.card}>
-        <h2>{inProgress ? 'Consulta en curso' : 'Próxima cita'}</h2>
+        <h2 className={styles.cardTitle}><span className={styles.cardHeadingIcon} aria-hidden="true"><CalendarIcon size={17} /></span>{inProgress ? 'Consulta en curso' : 'Próxima cita'}</h2>
         {current ? <>
           <div className={styles.fields}><strong>{current.patient.fullName}</strong><p>{current.reason}</p><time dateTime={current.startsAt}>{showDate(current.startsAt)}</time></div>
           <Link className={styles.button} href={encounterPath(current.id)}>{inProgress ? 'Continuar consulta' : 'Ver cita'}</Link>
@@ -39,7 +40,7 @@ export function DoctorDashboard() {
         <Link className={secondary} href={`${doctorHome}/appointments`}>Abrir mi agenda</Link>
       </section>
       <section className={styles.card}>
-        <h2>Pacientes</h2>
+        <h2 className={styles.cardTitle}><span className={styles.cardHeadingIcon} aria-hidden="true"><UsersIcon size={17} /></span>Pacientes</h2>
         {patients ? <p><strong>{patients.length}</strong> en tu lista · <strong>{patients.filter(patient => patient.clinicalAccess).length}</strong> con acceso clínico disponible</p>
           : <p>{patientsError ? 'Directorio no disponible.' : 'Cargando pacientes…'}</p>}
         <div className={styles.actions}>
@@ -49,7 +50,7 @@ export function DoctorDashboard() {
       </section>
     </div>
     {appointments && <section className={styles.card}>
-      <h2>Citas de hoy</h2>
+      <h2 className={styles.cardTitle}><span className={styles.cardHeadingIcon} aria-hidden="true"><CalendarIcon size={17} /></span>Citas de hoy</h2>
       <ul className={styles.list}>
         {appointments.filter(item => bogotaDay(new Date(item.startsAt)) === today)
           .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).map(item => <li className={styles.item} key={item.id}>

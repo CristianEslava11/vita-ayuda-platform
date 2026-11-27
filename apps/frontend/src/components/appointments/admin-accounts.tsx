@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { administrationService, type Directory } from '@/services/appointments.service';
+import { HeartPulseIcon, ShieldCheckIcon, StethoscopeIcon } from '@/components/ui/icons';
 import styles from './workspace.module.css';
 
 interface CreatedAccount {
@@ -54,7 +55,12 @@ function AccountForm({
 
   return (
     <form className={styles.card} onSubmit={submit}>
-      <h2>{doctor ? 'Nuevo médico' : 'Nuevo paciente'}</h2>
+      <h2 className={styles.cardTitle}>
+        <span className={styles.cardHeadingIcon} aria-hidden="true">
+          {doctor ? <StethoscopeIcon size={17} /> : <HeartPulseIcon size={17} />}
+        </span>
+        {doctor ? 'Nuevo médico' : 'Nuevo paciente'}
+      </h2>
       <div className={styles.fields}>
         <div className={styles.split}>
           <label className={styles.field}>Nombres<input name="nombres" required maxLength={100} /></label>
@@ -103,7 +109,10 @@ export default function AdminAccounts() {
   return (
     <div className={styles.workspace}>
       <header className={styles.heading}>
-        <h1>Administración</h1>
+        <h1 className={styles.headingTitle}>
+          <span className={styles.headingIcon} aria-hidden="true"><ShieldCheckIcon size={20} /></span>
+          Administración
+        </h1>
         <p>Da de alta a las personas que usarán Vita Ayuda y organiza sus citas.</p>
       </header>
       <Link href="/dashboard/admin/appointments" className={`${styles.button} ${styles.secondary}`}>Ir a la agenda</Link>

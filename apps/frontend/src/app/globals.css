@@ -1,6 +1,5 @@
 /* ============================================
-   Vita Ayuda — Design System: Rocas & Manantiales
-   Estetica premium crema con profundidad mineral.
+   Vita Ayuda — Forest Green & Sage Design System
    ============================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,300;1,400&display=swap');
@@ -9,35 +8,35 @@
 :root {
   /* -- Rocas & Manantiales Palette -- */
 
-  /* Deep Slate / Espresso (sustituye gris neutro) */
-  --slate-900: #1C1917;
-  --slate-800: #292524;
-  --slate-700: #44403C;
-  --slate-600: #57534E;
-  --slate-500: #78716C;
-  --slate-400: #A8A29E;
-  --slate-300: #D6D3D1;
-  --slate-200: #E7E5E4;
-  --slate-100: #F5F5F4;
-  --slate-50: #FAFAF9;
+  /* Forest green neutrals */
+  --slate-900: #173C2D;
+  --slate-800: #284938;
+  --slate-700: #425E4D;
+  --slate-600: #5E7668;
+  --slate-500: #768B7D;
+  --slate-400: #97A89C;
+  --slate-300: #CDD9D0;
+  --slate-200: #E0E9E2;
+  --slate-100: #EFF4F0;
+  --slate-50: #F7FAF7;
 
-  /* Alabaster / Cream (fondos principales) */
-  --alabaster-50: #FEFDFB;
-  --alabaster-100: #FCFAF7;
-  --alabaster-200: #F7F3EC;
-  --alabaster-300: #F0EBE1;
+  /* Soft neutral surfaces */
+  --alabaster-50: #FBFDFB;
+  --alabaster-100: #F5FAF6;
+  --alabaster-200: #EDF4EF;
+  --alabaster-300: #E2EEE5;
 
-  /* Agave (acento principal — calma, vitalidad) */
-  --agave-50: #F4FAF7;
-  --agave-100: #E4F5EE;
-  --agave-200: #C4E8D7;
-  --agave-300: #7DCFA8;
-  --agave-400: #4DB88E;
-  --agave-500: #2A9D75;
-  --agave-600: #1D8260;
-  --agave-700: #15684C;
-  --agave-800: #0E4A36;
-  --agave-900: #093326;
+  /* Sage and agave greens */
+  --agave-50: #F1F8F3;
+  --agave-100: #E6F3EB;
+  --agave-200: #D1E7D8;
+  --agave-300: #B4D7BF;
+  --agave-400: #91C79E;
+  --agave-500: #6FAE80;
+  --agave-600: #508F66;
+  --agave-700: #39724F;
+  --agave-800: #27573C;
+  --agave-900: #173C2D;
 
   /* Amber (acento calido para alertas y cta) */
   --amber-50: #FFFBEB;
@@ -47,6 +46,7 @@
   --amber-400: #FBBF24;
   --amber-500: #B4880D;
   --amber-600: #92400E;
+  --amber-700: #78350F;
 
   /* Coral (alertas criticas sin ser agresivo) */
   --coral-50: #FFF6F6;
@@ -82,17 +82,23 @@
   --text-accent: var(--agave-600);
 
   /* Borders */
-  --border: rgba(231, 229, 228, 0.8);
-  --border-subtle: rgba(231, 229, 228, 0.5);
+  --border: rgba(224, 233, 226, 0.9);
+  --border-subtle: rgba(224, 233, 226, 0.6);
   --border-strong: var(--slate-200);
+  --border-light: var(--slate-200);
+  --surface-alt: var(--alabaster-100);
+  --primary-50: var(--agave-50);
+  --primary-100: var(--agave-100);
+  --primary-700: var(--agave-700);
 
   /* Shadows — profundidad mineral */
-  --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.03);
-  --shadow-sm: 0 1px 3px rgba(28, 25, 23, 0.05), 0 1px 2px rgba(28, 25, 23, 0.03);
-  --shadow-md: 0 4px 12px -2px rgba(28, 25, 23, 0.06), 0 2px 4px -2px rgba(28, 25, 23, 0.03);
-  --shadow-lg: 0 12px 24px -4px rgba(28, 25, 23, 0.08), 0 4px 8px -2px rgba(28, 25, 23, 0.04);
-  --shadow-xl: 0 24px 48px -6px rgba(28, 25, 23, 0.1), 0 8px 16px -4px rgba(28, 25, 23, 0.05);
-  --shadow-inset: inset 0 1px 3px rgba(28, 25, 23, 0.03);
+  --shadow-xs: 0 1px 2px rgba(23, 60, 45, 0.03);
+  --shadow-sm: 0 1px 3px rgba(23, 60, 45, 0.05), 0 1px 2px rgba(23, 60, 45, 0.03);
+  --shadow-md: 0 4px 12px -2px rgba(23, 60, 45, 0.07), 0 2px 4px -2px rgba(23, 60, 45, 0.04);
+  --shadow-lg: 0 12px 24px -4px rgba(23, 60, 45, 0.09), 0 4px 8px -2px rgba(23, 60, 45, 0.05);
+  --shadow-xl: 0 24px 48px -6px rgba(23, 60, 45, 0.12), 0 8px 16px -4px rgba(23, 60, 45, 0.06);
+  --shadow-2xl: 0 28px 60px -12px rgba(23, 60, 45, 0.22);
+  --shadow-inset: inset 0 1px 3px rgba(23, 60, 45, 0.04);
 
   /* Radii */
   --radius-sm: 0.375rem;
