@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: vita-ayuda-api
+    runtime: node
+    region: virginia
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build:packages && npm run build --workspace=apps/backend
+    startCommand: npm run start:prod --workspace=apps/backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.x"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+
+  - type: web
+    name: vita-ayuda-web
+    runtime: node
+    region: virginia
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build --workspace=@vita-ayuda/shared && npm run build --workspace=apps/frontend
+    startCommand: npm run start:prod --workspace=apps/frontend
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "22.x"
+      - key: NEXT_PUBLIC_API_URL
+        value: /api
+      - key: BACKEND_URL
+        fromService:
+          name: vita-ayuda-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL

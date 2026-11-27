@@ -45,6 +45,10 @@ La API usa `http://localhost:3001/api` por defecto. Abre la aplicación con el m
 
 Para actualizar una base ya preparada, detén los servicios, aplica `npm run db:deploy` y vuelve a iniciar con `npm run dev`. Las migraciones de horarios conservan las citas existentes.
 
+## Despliegue en Render
+
+El Blueprint `render.yaml` crea un servicio para Next.js y otro para NestJS. El frontend publica la aplicación y reenvía `/api` al backend. La base de datos permanece en Supabase. [Guía de despliegue](docs/render.md)
+
 ## Demostración
 
 El seed crea los catálogos y una cuenta ficticia de paciente. Al repetirlo, conserva las contraseñas y los perfiles existentes.
